@@ -7,16 +7,24 @@ const { config, effectiveTheme } = useTheme();
 <template>
   <div class="ambient-canvas-root" :class="[`bg-${config.backgroundType}`, `theme-${effectiveTheme}`]" aria-hidden="true">
     <!-- ====================================================================
-         1. Animated Glowing Orbs Engine (Active Dynamic Orbital Movement)
+         1. Animated Glowing Orbs Engine (Multi-Layer Active Orbital Movement)
          ==================================================================== -->
     <div v-if="config.backgroundType === 'orbs'" class="engine-layer orbs-engine">
-      <div class="orb orb-1" :style="{ backgroundColor: config.accentColor }"></div>
+      <div class="orb orb-1"></div>
       <div class="orb orb-2"></div>
-      <div class="orb orb-3" :style="{ borderColor: config.accentColor }"></div>
+      <div class="orb orb-3"></div>
       <div class="orb orb-4"></div>
-      <div class="orb orb-5" :style="{ backgroundColor: config.accentColor }"></div>
+      <div class="orb orb-5"></div>
       <div class="orb orb-6"></div>
-      <div class="orb orb-center-glow" :style="{ backgroundColor: config.accentColor }"></div>
+      <div class="orb orb-7"></div>
+      <div class="orb orb-8"></div>
+      <div class="orb orb-9"></div>
+      <div class="orb orb-10"></div>
+      <div class="orb orb-11"></div>
+      <div class="orb orb-12"></div>
+      <div class="orb orb-13"></div>
+      <div class="orb orb-14"></div>
+      <div class="orb orb-center-glow"></div>
     </div>
 
     <!-- ====================================================================
@@ -24,17 +32,17 @@ const { config, effectiveTheme } = useTheme();
          ==================================================================== -->
     <div v-else-if="config.backgroundType === 'waves'" class="engine-layer waves-engine">
       <!-- Ambient Backing Glow Orbs to illuminate waves from behind -->
-      <div class="wave-ambient-glow glow-1" :style="{ backgroundColor: config.accentColor }"></div>
+      <div class="wave-ambient-glow glow-1"></div>
       <div class="wave-ambient-glow glow-2"></div>
-      <div class="wave-ambient-glow glow-3" :style="{ borderColor: config.accentColor }"></div>
+      <div class="wave-ambient-glow glow-3"></div>
 
       <!-- Top Fluid Wave Ribbon -->
       <svg class="wave-svg wave-top" viewBox="0 0 2880 500" preserveAspectRatio="none">
         <defs>
           <linearGradient id="waveGradTop" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stop-color="rgba(var(--accent-custom-rgb, 125, 211, 252), 0.35)" />
-            <stop offset="45%" stop-color="rgba(99, 102, 241, 0.22)" />
-            <stop offset="100%" stop-color="rgba(6, 182, 212, 0.12)" />
+            <stop offset="45%" stop-color="rgba(var(--accent-skew-1-rgb, 99, 102, 241), 0.22)" />
+            <stop offset="100%" stop-color="rgba(var(--accent-skew-2-rgb, 6, 182, 212), 0.12)" />
           </linearGradient>
         </defs>
         <path
@@ -47,9 +55,9 @@ const { config, effectiveTheme } = useTheme();
       <svg class="wave-svg wave-mid" viewBox="0 0 2880 500" preserveAspectRatio="none">
         <defs>
           <linearGradient id="waveGradMid" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="rgba(6, 182, 212, 0.28)" />
+            <stop offset="0%" stop-color="rgba(var(--accent-skew-2-rgb, 6, 182, 212), 0.28)" />
             <stop offset="50%" stop-color="rgba(var(--accent-custom-rgb, 125, 211, 252), 0.32)" />
-            <stop offset="100%" stop-color="rgba(99, 102, 241, 0.18)" />
+            <stop offset="100%" stop-color="rgba(var(--accent-skew-1-rgb, 99, 102, 241), 0.18)" />
           </linearGradient>
         </defs>
         <path
@@ -63,8 +71,8 @@ const { config, effectiveTheme } = useTheme();
         <defs>
           <linearGradient id="waveGradBtm1" x1="0%" y1="100%" x2="100%" y2="0%">
             <stop offset="0%" stop-color="rgba(var(--accent-custom-rgb, 125, 211, 252), 0.38)" />
-            <stop offset="60%" stop-color="rgba(6, 182, 212, 0.24)" />
-            <stop offset="100%" stop-color="rgba(var(--accent-custom-rgb, 125, 211, 252), 0.10)" />
+            <stop offset="60%" stop-color="rgba(var(--accent-skew-2-rgb, 6, 182, 212), 0.24)" />
+            <stop offset="100%" stop-color="rgba(var(--accent-skew-3-rgb, 168, 85, 247), 0.12)" />
           </linearGradient>
         </defs>
         <path
@@ -77,9 +85,9 @@ const { config, effectiveTheme } = useTheme();
       <svg class="wave-svg wave-bottom-2" viewBox="0 0 2880 400" preserveAspectRatio="none">
         <defs>
           <linearGradient id="waveGradBtm2" x1="100%" y1="100%" x2="0%" y2="0%">
-            <stop offset="0%" stop-color="rgba(99, 102, 241, 0.34)" />
+            <stop offset="0%" stop-color="rgba(var(--accent-skew-1-rgb, 99, 102, 241), 0.34)" />
             <stop offset="50%" stop-color="rgba(var(--accent-custom-rgb, 125, 211, 252), 0.28)" />
-            <stop offset="100%" stop-color="rgba(6, 182, 212, 0.16)" />
+            <stop offset="100%" stop-color="rgba(var(--accent-skew-2-rgb, 6, 182, 212), 0.16)" />
           </linearGradient>
         </defs>
         <path
@@ -90,23 +98,44 @@ const { config, effectiveTheme } = useTheme();
     </div>
 
     <!-- ====================================================================
-         3. Dynamic Animated Shapes Engine (3D Frosted Crystals & Prisms)
+         3. Dynamic Animated Shapes Engine (Solid 3D Floating Geometry)
          ==================================================================== -->
     <div v-else-if="config.backgroundType === 'shapes'" class="engine-layer shapes-engine">
-      <!-- Floating Frosted Prisms & Geometric Crystals -->
-      <div class="crystal-prism prism-1" :style="{ borderColor: config.accentColor }"></div>
-      <div class="crystal-prism prism-2"></div>
-      <div class="crystal-prism prism-3" :style="{ backgroundColor: config.accentColor }"></div>
-      <div class="geometric-diamond diamond-1" :style="{ borderColor: config.accentColor }"></div>
-      <div class="geometric-diamond diamond-2"></div>
-      <div class="orbital-ring ring-1"></div>
-      <div class="orbital-ring ring-2" :style="{ borderColor: config.accentColor }"></div>
-      <div class="floating-capsule capsule-1"></div>
-      <div class="floating-capsule capsule-2" :style="{ borderColor: config.accentColor }"></div>
+      <!-- Solid 3D Prisms & Cubes -->
+      <div class="solid-shape solid-prism prism-1"></div>
+      <div class="solid-shape solid-prism prism-2"></div>
+      <div class="solid-shape solid-cube cube-1"></div>
+      <div class="solid-shape solid-cube cube-2"></div>
+
+      <!-- Solid Faceted Diamonds -->
+      <div class="solid-shape solid-diamond diamond-1"></div>
+      <div class="solid-shape solid-diamond diamond-2"></div>
+      <div class="solid-shape solid-diamond diamond-3"></div>
+
+      <!-- Solid Hexagons & Polygons -->
+      <div class="solid-shape solid-hexagon hex-1"></div>
+      <div class="solid-shape solid-hexagon hex-2"></div>
+      <div class="solid-shape solid-triangle tri-1"></div>
+      <div class="solid-shape solid-triangle tri-2"></div>
+
+      <!-- Solid Floating Disks & Spheres -->
+      <div class="solid-shape solid-disk disk-1"></div>
+      <div class="solid-shape solid-disk disk-2"></div>
+      <div class="solid-shape solid-disk disk-3"></div>
+
+      <!-- Solid Floating Capsules & Cylinders -->
+      <div class="solid-shape solid-capsule capsule-1"></div>
+      <div class="solid-shape solid-capsule capsule-2"></div>
+      <div class="solid-shape solid-capsule capsule-3"></div>
     </div>
 
     <!-- ====================================================================
-         4. Custom Wallpaper Image Engine
+         4. Static Chromatic Mesh Engine (Zero Motion)
+         ==================================================================== -->
+    <div v-else-if="config.backgroundType === 'static'" class="engine-layer static-engine"></div>
+
+    <!-- ====================================================================
+         5. Custom Wallpaper Image Engine
          ==================================================================== -->
     <div v-else-if="config.backgroundType === 'image'" class="engine-layer image-engine">
       <div
@@ -187,6 +216,7 @@ const { config, effectiveTheme } = useTheme();
   height: 520px;
   top: 5%;
   left: 10%;
+  background-color: var(--accent-custom);
   opacity: 0.45;
   animation: orb-drift-1 16s ease-in-out infinite alternate;
 }
@@ -196,7 +226,7 @@ const { config, effectiveTheme } = useTheme();
   height: 600px;
   bottom: 5%;
   right: 8%;
-  background-color: #6366f1;
+  background-color: var(--accent-skew-1);
   opacity: 0.32;
   animation: orb-drift-2 20s ease-in-out infinite alternate;
 }
@@ -204,11 +234,10 @@ const { config, effectiveTheme } = useTheme();
 .orb-3 {
   width: 440px;
   height: 440px;
-  top: 35%;
-  right: 20%;
-  border-width: 70px;
-  border-style: solid;
-  opacity: 0.35;
+  top: 32%;
+  right: 18%;
+  background-color: var(--accent-skew-2);
+  opacity: 0.38;
   animation: orb-drift-3 18s ease-in-out infinite alternate;
 }
 
@@ -217,8 +246,8 @@ const { config, effectiveTheme } = useTheme();
   height: 480px;
   bottom: 12%;
   left: 5%;
-  background-color: #06b6d4;
-  opacity: 0.32;
+  background-color: var(--accent-skew-deep);
+  opacity: 0.36;
   animation: orb-drift-4 22s ease-in-out infinite alternate;
 }
 
@@ -226,8 +255,9 @@ const { config, effectiveTheme } = useTheme();
   width: 360px;
   height: 360px;
   top: 60%;
-  left: 45%;
-  opacity: 0.30;
+  left: 42%;
+  background-color: var(--accent-custom);
+  opacity: 0.38;
   animation: orb-drift-5 14s ease-in-out infinite alternate;
 }
 
@@ -235,10 +265,90 @@ const { config, effectiveTheme } = useTheme();
   width: 420px;
   height: 420px;
   top: 15%;
-  right: 40%;
-  background-color: #a855f7;
-  opacity: 0.28;
+  right: 38%;
+  background-color: var(--accent-skew-3);
+  opacity: 0.32;
   animation: orb-drift-6 19s ease-in-out infinite alternate;
+}
+
+.orb-7 {
+  width: 300px;
+  height: 300px;
+  top: 42%;
+  left: 8%;
+  background-color: var(--accent-custom);
+  opacity: 0.44;
+  animation: orb-drift-7 15s ease-in-out infinite alternate;
+}
+
+.orb-8 {
+  width: 360px;
+  height: 360px;
+  bottom: 28%;
+  right: 12%;
+  background-color: var(--accent-skew-1);
+  opacity: 0.38;
+  animation: orb-drift-8 17s ease-in-out infinite alternate;
+}
+
+.orb-9 {
+  width: 260px;
+  height: 260px;
+  top: 22%;
+  left: 32%;
+  background-color: var(--accent-skew-2);
+  opacity: 0.40;
+  animation: orb-drift-9 21s ease-in-out infinite alternate;
+}
+
+.orb-10 {
+  width: 460px;
+  height: 460px;
+  top: 72%;
+  right: 28%;
+  background-color: var(--accent-custom);
+  opacity: 0.32;
+  animation: orb-drift-10 23s ease-in-out infinite alternate;
+}
+
+.orb-11 {
+  width: 220px;
+  height: 220px;
+  bottom: 10%;
+  left: 28%;
+  background-color: var(--accent-skew-3);
+  opacity: 0.46;
+  animation: orb-drift-11 13s ease-in-out infinite alternate;
+}
+
+.orb-12 {
+  width: 190px;
+  height: 190px;
+  top: 8%;
+  right: 15%;
+  background-color: var(--accent-skew-1);
+  opacity: 0.50;
+  animation: orb-drift-12 16s ease-in-out infinite alternate;
+}
+
+.orb-13 {
+  width: 320px;
+  height: 320px;
+  top: 52%;
+  right: 4%;
+  background-color: var(--accent-custom);
+  opacity: 0.36;
+  animation: orb-drift-13 18s ease-in-out infinite alternate;
+}
+
+.orb-14 {
+  width: 240px;
+  height: 240px;
+  bottom: 42%;
+  left: 22%;
+  background-color: var(--accent-skew-2);
+  opacity: 0.42;
+  animation: orb-drift-14 20s ease-in-out infinite alternate;
 }
 
 .orb-center-glow {
@@ -246,6 +356,7 @@ const { config, effectiveTheme } = useTheme();
   height: 750px;
   top: 50%;
   left: 50%;
+  background-color: var(--accent-custom);
   transform: translate(-50%, -50%);
   opacity: 0.16;
   filter: blur(130px);
@@ -266,9 +377,9 @@ const { config, effectiveTheme } = useTheme();
 }
 
 @keyframes orb-drift-3 {
-  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  50% { transform: translate(120px, -90px) rotate(120deg) scale(1.1); }
-  100% { transform: translate(-100px, 60px) rotate(240deg) scale(0.95); }
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(120px, -90px) scale(1.1); }
+  100% { transform: translate(-100px, 60px) scale(0.95); }
 }
 
 @keyframes orb-drift-4 {
@@ -287,6 +398,54 @@ const { config, effectiveTheme } = useTheme();
   0% { transform: translate(0, 0) scale(1.05); }
   50% { transform: translate(90px, 110px) scale(0.92); }
   100% { transform: translate(-110px, -80px) scale(1.1); }
+}
+
+@keyframes orb-drift-7 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-70px, -60px) scale(1.18); }
+  100% { transform: translate(50px, 50px) scale(0.94); }
+}
+
+@keyframes orb-drift-8 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(60px, -70px) scale(0.92); }
+  100% { transform: translate(-50px, 40px) scale(1.14); }
+}
+
+@keyframes orb-drift-9 {
+  0% { transform: translate(0, 0) scale(0.95); }
+  50% { transform: translate(50px, 80px) scale(1.15); }
+  100% { transform: translate(-60px, -40px) scale(1.02); }
+}
+
+@keyframes orb-drift-10 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-90px, 70px) scale(1.1); }
+  100% { transform: translate(70px, -50px) scale(0.93); }
+}
+
+@keyframes orb-drift-11 {
+  0% { transform: translate(0, 0) scale(1.08); }
+  50% { transform: translate(70px, -40px) scale(0.90); }
+  100% { transform: translate(-40px, 60px) scale(1.12); }
+}
+
+@keyframes orb-drift-12 {
+  0% { transform: translate(0, 0) scale(0.92); }
+  50% { transform: translate(-50px, 50px) scale(1.2); }
+  100% { transform: translate(40px, -30px) scale(1.0); }
+}
+
+@keyframes orb-drift-13 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-60px, -60px) scale(1.1); }
+  100% { transform: translate(50px, 70px) scale(0.95); }
+}
+
+@keyframes orb-drift-14 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(60px, 50px) scale(0.92); }
+  100% { transform: translate(-70px, -50px) scale(1.15); }
 }
 
 /* ====================================================================
@@ -371,6 +530,7 @@ const { config, effectiveTheme } = useTheme();
   left: 20%;
   width: 580px;
   height: 580px;
+  background-color: var(--accent-custom);
   opacity: 0.35;
   animation: wave-glow-drift 15s ease-in-out infinite alternate;
 }
@@ -380,7 +540,7 @@ const { config, effectiveTheme } = useTheme();
   right: 15%;
   width: 680px;
   height: 680px;
-  background-color: #6366f1;
+  background-color: var(--accent-skew-1);
   opacity: 0.28;
   animation: wave-glow-drift 19s ease-in-out infinite alternate-reverse;
 }
@@ -392,6 +552,7 @@ const { config, effectiveTheme } = useTheme();
   height: 440px;
   border-width: 80px;
   border-style: solid;
+  border-color: var(--accent-skew-2);
   opacity: 0.30;
   animation: wave-glow-drift 17s ease-in-out infinite alternate;
 }
@@ -403,136 +564,214 @@ const { config, effectiveTheme } = useTheme();
 }
 
 /* ====================================================================
-   3. Animated Geometric Shapes Engine Styles
+   3. Animated Solid Geometric Shapes Engine Styles
    ==================================================================== */
 .shapes-engine {
-  background: radial-gradient(circle at 65% 25%, #131b2e 0%, #080d16 100%);
+  background: radial-gradient(circle at 65% 25%, #111a2e 0%, #070c16 60%, #03060c 100%);
   overflow: hidden;
   perspective: 1200px;
 }
 
 .theme-light .shapes-engine {
-  background: radial-gradient(circle at 65% 25%, #e0f2fe 0%, #f8fafc 100%);
+  background: radial-gradient(circle at 65% 25%, #e0f2fe 0%, #f0fdf4 60%, #f8fafc 100%);
 }
 
-.crystal-prism,
-.geometric-diamond,
-.orbital-ring,
-.floating-capsule {
+.solid-shape {
   position: absolute;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   will-change: transform;
+  opacity: 0.90;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.25);
 }
 
+.theme-light .solid-shape {
+  opacity: 0.95;
+  box-shadow: 0 14px 32px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.20), inset 0 1px 2px rgba(255, 255, 255, 0.7);
+}
+
+/* Prisms */
 .prism-1 {
-  width: 320px;
-  height: 320px;
-  top: 12%;
-  right: 10%;
-  border-width: 2.5px;
-  border-style: solid;
-  border-radius: 46px;
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.25), inset 0 2px 3px rgba(255, 255, 255, 0.4);
+  width: 280px;
+  height: 280px;
+  top: 10%;
+  right: 8%;
+  border-radius: 44px;
+  background: linear-gradient(135deg, var(--accent-custom) 0%, var(--accent-skew-deep) 100%);
   animation: prism-rotate-3d 24s ease-in-out infinite alternate;
 }
 
 .prism-2 {
-  width: 420px;
-  height: 420px;
+  width: 360px;
+  height: 360px;
   bottom: 8%;
-  left: 8%;
-  border: 2px solid rgba(255, 255, 255, 0.14);
-  border-radius: 64px;
-  background: rgba(255, 255, 255, 0.03);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3), inset 0 1.5px 2px rgba(255, 255, 255, 0.3);
+  left: 6%;
+  border-radius: 56px;
+  background: linear-gradient(145deg, var(--accent-skew-deep) 0%, rgba(var(--accent-skew-2-rgb, 6, 182, 212), 0.45) 100%);
+  border-top: 1.5px solid rgba(255, 255, 255, 0.16);
   animation: prism-rotate-alt 28s ease-in-out infinite alternate;
 }
 
-.prism-3 {
-  width: 240px;
-  height: 240px;
+/* Cubes */
+.cube-1 {
+  width: 170px;
+  height: 170px;
   top: 48%;
-  left: 28%;
-  border-radius: 38px;
-  opacity: 0.18;
-  filter: blur(35px);
-  animation: shape-float 16s ease-in-out infinite alternate;
+  left: 26%;
+  border-radius: 28px;
+  background: linear-gradient(135deg, var(--accent-skew-2) 0%, var(--accent-skew-deep) 100%);
+  animation: shape-float 18s ease-in-out infinite alternate;
 }
 
+.cube-2 {
+  width: 130px;
+  height: 130px;
+  top: 22%;
+  left: 48%;
+  border-radius: 22px;
+  background: linear-gradient(135deg, var(--accent-skew-1) 0%, var(--accent-skew-deep) 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  animation: prism-rotate-alt 22s ease-in-out infinite alternate-reverse;
+}
+
+/* Diamonds */
 .diamond-1 {
-  width: 200px;
-  height: 200px;
-  top: 25%;
-  left: 18%;
-  border-width: 2px;
-  border-style: solid;
+  width: 170px;
+  height: 170px;
+  top: 24%;
+  left: 16%;
   border-radius: 28px;
   transform: rotate(45deg);
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: 0 10px 30px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.25);
+  background: linear-gradient(135deg, var(--accent-custom) 0%, var(--accent-skew-1) 100%);
   animation: diamond-hover 18s ease-in-out infinite alternate;
 }
 
 .diamond-2 {
-  width: 160px;
-  height: 160px;
-  bottom: 25%;
-  right: 22%;
-  border: 2px solid rgba(255, 255, 255, 0.18);
+  width: 130px;
+  height: 130px;
+  bottom: 24%;
+  right: 20%;
   border-radius: 24px;
   transform: rotate(45deg);
-  background: rgba(255, 255, 255, 0.03);
+  background: linear-gradient(135deg, var(--accent-skew-2) 0%, var(--accent-custom) 100%);
   animation: diamond-hover-2 22s ease-in-out infinite alternate;
 }
 
-.ring-1 {
-  width: 360px;
-  height: 360px;
-  top: 15%;
-  left: 8%;
-  border-radius: 50%;
-  border: 2px dashed rgba(255, 255, 255, 0.22);
-  animation: ring-spin 32s linear infinite;
+.diamond-3 {
+  width: 95px;
+  height: 95px;
+  top: 68%;
+  left: 12%;
+  border-radius: 18px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--accent-skew-3) 0%, var(--accent-skew-1) 100%);
+  animation: diamond-hover 15s ease-in-out infinite alternate-reverse;
 }
 
-.ring-2 {
-  width: 440px;
-  height: 440px;
-  bottom: 12%;
-  right: 12%;
-  border-radius: 50%;
-  border-width: 3px;
-  border-style: solid;
-  opacity: 0.32;
-  filter: blur(28px);
-  animation: ring-spin 40s linear infinite reverse;
+/* Hexagons */
+.hex-1 {
+  width: 180px;
+  height: 180px;
+  top: 14%;
+  left: 4%;
+  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+  background: linear-gradient(180deg, var(--accent-custom) 0%, var(--accent-skew-2) 100%);
+  animation: hex-rotate 30s linear infinite;
 }
 
+.hex-2 {
+  width: 150px;
+  height: 150px;
+  bottom: 14%;
+  right: 32%;
+  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+  background: linear-gradient(180deg, var(--accent-skew-deep) 0%, var(--accent-skew-1) 100%);
+  animation: hex-rotate 36s linear infinite reverse;
+}
+
+/* Triangles */
+.tri-1 {
+  width: 160px;
+  height: 160px;
+  top: 55%;
+  right: 14%;
+  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+  background: linear-gradient(180deg, var(--accent-custom) 0%, var(--accent-skew-3) 100%);
+  animation: tri-float 20s ease-in-out infinite alternate;
+}
+
+.tri-2 {
+  width: 110px;
+  height: 110px;
+  bottom: 38%;
+  left: 36%;
+  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+  background: linear-gradient(180deg, var(--accent-skew-2) 0%, var(--accent-skew-deep) 100%);
+  animation: tri-float 16s ease-in-out infinite alternate-reverse;
+}
+
+/* Disks */
+.disk-1 {
+  width: 210px;
+  height: 210px;
+  top: 16%;
+  left: 70%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--accent-custom), var(--accent-skew-2) 60%, var(--accent-skew-deep) 100%);
+  animation: ring-spin 34s linear infinite;
+}
+
+.disk-2 {
+  width: 150px;
+  height: 150px;
+  bottom: 16%;
+  left: 20%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--accent-skew-2), var(--accent-skew-1));
+  animation: ring-spin 28s linear infinite reverse;
+}
+
+.disk-3 {
+  width: 110px;
+  height: 110px;
+  top: 40%;
+  right: 26%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--accent-skew-3), var(--accent-skew-deep));
+  animation: ring-spin 22s linear infinite;
+}
+
+/* Capsules */
 .capsule-1 {
-  width: 380px;
-  height: 130px;
-  top: 62%;
-  right: 5%;
+  width: 270px;
+  height: 85px;
+  top: 66%;
+  right: 4%;
   border-radius: 9999px;
-  background: linear-gradient(90deg, rgba(var(--accent-custom-rgb, 125, 211, 252), 0.2) 0%, transparent 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(90deg, var(--accent-custom), var(--accent-skew-2));
   transform: rotate(-28deg);
   animation: capsule-drift 20s ease-in-out infinite alternate;
 }
 
 .capsule-2 {
-  width: 300px;
-  height: 100px;
+  width: 220px;
+  height: 70px;
   top: 18%;
   right: 32%;
   border-radius: 9999px;
-  border-width: 1.5px;
-  border-style: solid;
-  background: rgba(255, 255, 255, 0.03);
+  background: linear-gradient(90deg, var(--accent-skew-deep), var(--accent-skew-1));
   transform: rotate(35deg);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
   animation: capsule-drift-2 24s ease-in-out infinite alternate;
+}
+
+.capsule-3 {
+  width: 180px;
+  height: 60px;
+  bottom: 28%;
+  left: 48%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, var(--accent-skew-1), var(--accent-skew-3));
+  transform: rotate(-15deg);
+  animation: capsule-drift 17s ease-in-out infinite alternate-reverse;
 }
 
 @keyframes prism-rotate-3d {
@@ -569,6 +808,17 @@ const { config, effectiveTheme } = useTheme();
   100% { transform: translate(70px, -60px) scale(1.2); }
 }
 
+@keyframes hex-rotate {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes tri-float {
+  0% { transform: rotate(0deg) translate(0, 0); }
+  50% { transform: rotate(15deg) translate(25px, -35px) scale(1.08); }
+  100% { transform: rotate(-10deg) translate(-20px, 20px) scale(0.95); }
+}
+
 @keyframes capsule-drift {
   0% { transform: rotate(-28deg) translate(0, 0); }
   50% { transform: rotate(-20deg) translate(-60px, 40px); }
@@ -582,7 +832,28 @@ const { config, effectiveTheme } = useTheme();
 }
 
 /* ====================================================================
-   4 & 5. Custom Image & Video Engines
+   4. Static Chromatic Mesh Engine (Zero Motion)
+   ==================================================================== */
+.static-engine {
+  background-color: #050a14;
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(var(--accent-custom-rgb, 125, 211, 252), 0.28) 0%, transparent 52%),
+    radial-gradient(circle at 82% 28%, rgba(var(--accent-skew-1-rgb, 99, 102, 241), 0.24) 0%, transparent 50%),
+    radial-gradient(circle at 52% 84%, rgba(var(--accent-skew-2-rgb, 6, 182, 212), 0.22) 0%, transparent 55%),
+    radial-gradient(circle at 50% 50%, #0b1426 0%, #040811 100%);
+}
+
+.theme-light .static-engine {
+  background-color: #f0f9ff;
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(var(--accent-custom-rgb, 125, 211, 252), 0.38) 0%, transparent 52%),
+    radial-gradient(circle at 82% 28%, rgba(var(--accent-skew-1-rgb, 99, 102, 241), 0.24) 0%, transparent 50%),
+    radial-gradient(circle at 52% 84%, rgba(var(--accent-skew-2-rgb, 6, 182, 212), 0.26) 0%, transparent 55%),
+    linear-gradient(145deg, #f8fafc 0%, #e0f2fe 100%);
+}
+
+/* ====================================================================
+   5 & 6. Custom Image & Video Engines
    ==================================================================== */
 .image-engine,
 .video-engine {
@@ -622,7 +893,7 @@ const { config, effectiveTheme } = useTheme();
   padding: 16px 24px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 /* Ultra-light ambient veil to keep background visible through frosted glass */

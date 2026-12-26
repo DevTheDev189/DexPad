@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+
 export type IconName =
   | 'bolt'
   | 'gamepad'
@@ -39,17 +41,23 @@ export type IconName =
   | 'gyro'
   | 'touchpad';
 
-defineProps<{
+const props = defineProps<{
   name: IconName;
   size?: number | string;
 }>();
+
+const svgViewBox = computed(() => {
+  if (props.name === 'playstation') return '0 0 32 32';
+  if (props.name === 'nintendo') return '0 0 1024 1024';
+  return '0 0 24 24';
+});
 </script>
 
 <template>
   <svg
     :width="size || 16"
     :height="size || 16"
-    viewBox="0 0 24 24"
+    :viewBox="svgViewBox"
     fill="none"
     stroke="currentColor"
     stroke-width="2"
@@ -223,29 +231,23 @@ defineProps<{
     <!-- Play / Video Loop -->
     <polygon v-else-if="name === 'play'" points="5 3 19 12 5 21 5 3" />
 
-    <!-- Xbox Logo Glyph -->
+    <!-- Xbox Logo Glyph (from xbox-svgrepo-com.svg) -->
     <template v-else-if="name === 'xbox'">
-      <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8" />
-      <path d="M6.8 6.5C8.8 8.8 12 13.5 12 13.5s3.2-4.7 5.2-7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-      <path d="M5.2 16.2C7.5 14 12 11 12 11s4.5 3 6.8 5.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-      <path d="M4 10.5C5.8 12 8 13 8 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-      <path d="M20 10.5C18.2 12 16 13 16 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <path d="m24 12c0-.001 0-.001 0-.002 0-3.618-1.606-6.861-4.144-9.054l-.015-.013c-1.91 1.023-3.548 2.261-4.967 3.713l-.004.004c.044.046.087.085.131.132 3.719 4.012 7.106 9.73 6.546 12.471 1.53-1.985 2.452-4.508 2.452-7.246 0-.002 0-.004 0-.006z" fill="currentColor" stroke="none" />
+      <path d="m12.591 3.955c1.68-1.104 3.699-1.833 5.872-2.022l.048-.003c-1.837-1.21-4.09-1.929-6.511-1.929-2.171 0-4.207.579-5.962 1.591l.058-.031c.658.567 2.837.781 5.484 2.4.143.089.316.142.502.142.189 0 .365-.055.513-.149l-.004.002z" fill="currentColor" stroke="none" />
+      <path d="m9.166 6.778c.046-.049.093-.09.138-.138-1.17-1.134-2.446-2.174-3.806-3.1l-.099-.064c-.302-.221-.681-.354-1.091-.354-.146 0-.288.017-.425.049l.013-.002c-2.398 2.198-3.896 5.344-3.896 8.84 0 2.909 1.037 5.576 2.762 7.651l-.016-.02c-1.031-2.547 2.477-8.672 6.419-12.862z" fill="currentColor" stroke="none" />
+      <path d="m12.084 9.198c-3.962 3.503-9.477 8.73-8.632 11.218 2.174 2.213 5.198 3.584 8.542 3.584 3.493 0 6.637-1.496 8.826-3.883l.008-.009c.486-2.618-4.755-7.337-8.744-10.91z" fill="currentColor" stroke="none" />
     </template>
 
-    <!-- PlayStation Logo Glyph -->
+    <!-- PlayStation Logo Glyph (from playstation-svgrepo-com.svg) -->
     <template v-else-if="name === 'playstation'">
-      <path d="M8.8 3.5v12.2c1.1.5 2.2.5 2.8.2.7-.4.7-1.2.7-1.2 0-1.3-1-1.7-2.3-1.9l-1.2-.2V7.1c.9.2 1.6.7 1.6 1.4h1.8c0-1.6-1.5-2.5-3.4-2.5-1 0-2 .3-2.7.9V3.5h2.6z" fill="currentColor" stroke="none" />
-      <path d="M15.5 13.8c-1.1-.4-2.6-.6-4.2.2l-2 1c-.9.4-1.3 1-1.3 1.5 0 1.1 1.2 1.5 3.1 1.5 2.1 0 4-.6 4.9-1.6.5-.5.7-1.1.7-1.6 0-.4-.4-.7-1.2-1z" fill="currentColor" stroke="none" />
+      <path d="M0.69116 21.9548C-0.506476 22.7935 -0.284724 24.2384 2.44769 25.1419C5.18011 26.0455 8.35603 26.2323 11.1505 25.729C11.0707 25.729 11.3102 25.729 11.1505 25.729V22.8774L8.43588 23.8C7.39792 24.1355 6.35997 24.2194 5.32202 23.9677C4.5236 23.7161 4.68328 23.2129 5.64139 22.7935L11.1505 20.7806V17.6774L3.48565 20.4452C2.52754 20.7806 1.56943 21.2839 0.69116 21.9548ZM19.2146 9.37419V17.5097C22.4881 19.1871 25.0431 17.5097 25.0431 13.1484C25.0431 8.70323 23.5261 6.69032 19.1348 5.09677C16.8193 4.25806 14.4241 3.50323 12.0288 3V27.2387L17.6178 29V8.61935C17.6178 7.69677 17.6178 7.02581 18.2565 7.27742C19.1348 7.52903 19.2146 8.45161 19.2146 9.37419ZM29.5941 20.0258C27.2787 19.1871 24.8036 18.8516 22.4083 19.1032C21.0779 19.1906 19.8294 19.5869 18.5759 20.0258V23.2968L23.7656 21.2839C24.8036 20.9484 25.8415 20.8645 26.8795 21.1161C27.6779 21.3677 27.5182 21.871 26.5601 22.2903L18.5759 25.3935V28.5806L29.5941 24.3032C30.3925 23.9677 31.1111 23.5484 31.7499 22.8774C32.3088 22.0387 32.0692 20.8645 29.5941 20.0258Z" fill="currentColor" stroke="none" />
     </template>
 
-    <!-- Nintendo Switch Joy-Con Glyph (Authentic Switch Logo) -->
+    <!-- Nintendo Switch Joy-Con Glyph (from switch-filled-svgrepo-com.svg) -->
     <template v-else-if="name === 'nintendo'">
-      <!-- Left Joy-Con (Hollow with solid stick) -->
-      <path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H10v20H7.5A3.5 3.5 0 0 1 4 18.5v-13z" stroke="currentColor" stroke-width="1.8" fill="none" />
-      <circle cx="7" cy="8.5" r="1.5" fill="currentColor" stroke="none" />
-      <!-- Right Joy-Con (Filled with hollow stick) -->
-      <path d="M14 2h2.5A3.5 3.5 0 0 1 20 5.5v13a3.5 3.5 0 0 1-3.5 3.5H14V2z" fill="currentColor" stroke="currentColor" stroke-width="1.8" />
-      <circle cx="17" cy="15.5" r="1.5" fill="var(--bg-card, #030712)" stroke="none" />
+      <path d="M247.47 358.4v.04c.07 19.17 7.72 37.53 21.27 51.09s31.92 21.2 51.09 21.27c39.86 0 72.41-32.6 72.41-72.4s-32.6-72.36-72.41-72.36-72.36 32.55-72.36 72.36z" fill="currentColor" stroke="none" />
+      <path d="M492.38 128H324.7c-52.16 0-102.19 20.73-139.08 57.61a196.655 196.655 0 0 0-57.61 139.08V698.7c-.01 25.84 5.08 51.42 14.96 75.29s24.36 45.56 42.63 63.83 39.95 32.76 63.82 42.65a196.67 196.67 0 0 0 75.28 14.98h167.68c3.03 0 5.46-2.43 5.46-5.42V133.42c.6-2.99-1.83-5.42-5.46-5.42zm-56.11 705.88H324.7c-17.76.13-35.36-3.33-51.75-10.18s-31.22-16.94-43.61-29.67c-25.3-25.35-39.81-59.1-39.81-95.32V324.69c-.13-17.75 3.33-35.35 10.17-51.74a131.695 131.695 0 0 1 29.64-43.62c25.39-25.3 59.14-39.81 95.36-39.81h111.57v644.36zm402.12-647.67a196.655 196.655 0 0 0-139.08-57.61H580.48c-3.03 0-4.82 2.43-4.82 4.82v757.16c-.6 2.99 1.79 5.42 5.42 5.42h118.23a196.69 196.69 0 0 0 139.08-57.61A196.655 196.655 0 0 0 896 699.31V325.29a196.69 196.69 0 0 0-57.61-139.08zm-111.3 441.92c-42.83 0-77.82-34.99-77.82-77.82s34.98-77.82 77.82-77.82c42.83 0 77.82 34.99 77.82 77.82s-34.99 77.82-77.82 77.82z" fill="currentColor" stroke="none" />
     </template>
 
     <!-- Gyro Aim Glyph (Gimbal / Gyroscopic Crosshair) -->

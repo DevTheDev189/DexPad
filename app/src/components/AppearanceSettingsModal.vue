@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { useTheme, CURATED_ACCENTS, type BackgroundType } from '../composables/useTheme';
 import CosmicIcon, { type IconName } from './CosmicIcon.vue';
+import GlassSlider from './GlassSlider.vue';
 
 defineProps<{
   isOpen: boolean;
@@ -33,6 +34,7 @@ const bgOptions: { id: BackgroundType; label: string; desc: string; icon: IconNa
   { id: 'waves', label: 'Fluid Waves', desc: 'Layered undulating liquid waves with dynamic chromatic tint', icon: 'zap' },
   { id: 'orbs', label: 'Animated Orbs', desc: 'Vibrant luminous spheres drifting smoothly across the screen', icon: 'sparkle' },
   { id: 'shapes', label: 'Animated Shapes', desc: 'Rotating 3D frosted geometric crystals & floating prisms', icon: 'diamond' },
+  { id: 'static', label: 'Static Gradient', desc: 'Clean, zero-motion chromatic mesh backdrop', icon: 'brush' },
   { id: 'image', label: 'Custom Wallpaper', desc: 'Upload your own high-resolution image (4K/8K supported)', icon: 'image' },
   { id: 'video', label: 'Video Loop', desc: 'Upload or loop an animated MP4 background', icon: 'play' },
 ];
@@ -77,12 +79,11 @@ const handleVideoFileChange = (e: Event) => {
 </script>
 
 <template>
-  <div v-if="isOpen" class="modal-backdrop" @click="emit('close')">
-    <div class="modal-card glass-panel-elevated" @click.stop>
+  <div class="stage-panel-card glass-panel">
       <!-- Modal Header -->
       <header class="modal-header">
         <div class="modal-title-group">
-          <div class="title-glyph" :style="{ backgroundColor: config.accentColor }">
+          <div class="style-title-glyph">
             <CosmicIcon name="brush" size="18" />
           </div>
           <div>
@@ -153,20 +154,6 @@ const handleVideoFileChange = (e: Event) => {
                 <span class="swatch-hex">{{ swatch.hex }}</span>
               </div>
             </div>
-
-            <!-- Custom Hex Picker Card -->
-            <div class="swatch-item custom-picker-item">
-              <input
-                type="color"
-                :value="config.accentColor"
-                class="native-color-picker"
-                @input="setAccentColor(($event.target as HTMLInputElement).value)"
-              />
-              <div class="swatch-meta">
-                <span class="swatch-name">Custom Hex</span>
-                <span class="swatch-hex">{{ config.accentColor }}</span>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -183,14 +170,12 @@ const handleVideoFileChange = (e: Event) => {
                 <span>Glass Tint Opacity</span>
                 <span class="slider-val">{{ Math.round(config.glassTint * 100) }}%</span>
               </div>
-              <input
-                type="range"
-                min="0"
-                max="0.45"
-                step="0.02"
-                :value="config.glassTint"
-                class="glass-slider"
-                @input="setGlassTint(parseFloat(($event.target as HTMLInputElement).value))"
+              <GlassSlider
+                :model-value="config.glassTint"
+                :min="0"
+                :max="0.45"
+                :step="0.02"
+                @update:model-value="setGlassTint"
               />
             </div>
 
@@ -199,14 +184,12 @@ const handleVideoFileChange = (e: Event) => {
                 <span>Frosting Blur Depth</span>
                 <span class="slider-val">{{ config.glassBlur }}px</span>
               </div>
-              <input
-                type="range"
-                min="12"
-                max="48"
-                step="2"
-                :value="config.glassBlur"
-                class="glass-slider"
-                @input="setGlassBlur(parseInt(($event.target as HTMLInputElement).value))"
+              <GlassSlider
+                :model-value="config.glassBlur"
+                :min="12"
+                :max="48"
+                :step="2"
+                @update:model-value="setGlassBlur"
               />
             </div>
           </div>
@@ -292,35 +275,19 @@ const handleVideoFileChange = (e: Event) => {
           Done
         </button>
       </footer>
-    </div>
   </div>
 </template>
 
 <style scoped>
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  background: rgba(3, 7, 18, 0.35);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 24px;
-}
-
-.modal-card {
+.stage-panel-card {
   width: 100%;
-  max-width: 680px;
-  max-height: 86vh;
+  max-width: 820px;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border-radius: 24px;
-  background-color: var(--glass-surface-elevated);
+  background-color: var(--glass-surface);
   background-image: linear-gradient(
     135deg,
     rgba(var(--accent-custom-rgb, 125, 211, 252), calc(var(--glass-tint-val, 0.14) * 0.45)) 0%,
@@ -329,13 +296,15 @@ const handleVideoFileChange = (e: Event) => {
   backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(190%);
   -webkit-backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(190%);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-glass-elevated);
+  box-shadow: var(--shadow-glass);
 }
 
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
   padding: 20px 28px;
   border-bottom: 1px solid var(--glass-border-subtle);
 }
@@ -344,17 +313,22 @@ const handleVideoFileChange = (e: Event) => {
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
 }
 
-.title-glyph {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+.style-title-glyph {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-on-accent);
-  box-shadow: 0 4px 14px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.4);
+  background-color: transparent !important;
+  background-image: var(--selected-surface);
+  border: 1.5px solid var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
+  box-shadow: var(--selected-shadow);
 }
 
 .modal-title {
@@ -371,12 +345,14 @@ const handleVideoFileChange = (e: Event) => {
 .close-btn {
   width: 34px;
   height: 34px;
+  flex-shrink: 0;
   padding: 0;
   border-radius: 50%;
 }
 
 .modal-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 24px 28px;
   display: flex;
@@ -408,7 +384,7 @@ const handleVideoFileChange = (e: Event) => {
   display: flex;
   background: var(--glass-surface-pill);
   border: 1px solid var(--glass-border-subtle);
-  border-radius: 12px;
+  border-radius: 9999px;
   padding: 4px;
   gap: 4px;
 }
@@ -419,9 +395,9 @@ const handleVideoFileChange = (e: Event) => {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 14px;
-  border-radius: 9px;
-  border: none;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   font-size: 12.5px;
@@ -435,11 +411,11 @@ const handleVideoFileChange = (e: Event) => {
 }
 
 .segment-btn.active {
-  background: var(--glass-surface-elevated);
-  border: 1px solid var(--glass-border);
-  color: var(--accent-custom);
+  background: var(--selected-surface);
+  border: 1.5px solid var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--selected-shadow);
 }
 
 /* Palette Grid */
@@ -453,8 +429,8 @@ const handleVideoFileChange = (e: Event) => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
-  border-radius: 12px;
+  padding: 9px 14px;
+  border-radius: 9999px;
   background: var(--glass-surface-pill);
   border: 1px solid var(--glass-border-subtle);
   cursor: pointer;
@@ -467,9 +443,9 @@ const handleVideoFileChange = (e: Event) => {
 }
 
 .swatch-item.active {
-  background: var(--glass-surface-elevated);
-  border-color: var(--accent-custom);
-  box-shadow: 0 0 14px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.35);
+  background: var(--selected-surface);
+  border: 1.5px solid var(--accent-custom);
+  box-shadow: var(--selected-shadow);
 }
 
 .swatch-circle {
@@ -520,28 +496,30 @@ const handleVideoFileChange = (e: Event) => {
 .slider-row {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--glass-surface-pill);
+  border: 1px solid var(--glass-border-subtle);
 }
 
 .slider-label {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-size: 12.5px;
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .slider-val {
   font-family: var(--font-mono);
-  font-weight: 600;
-  color: var(--accent-custom);
-}
-
-.glass-slider {
-  width: 100%;
-  accent-color: var(--accent-custom);
-  height: 6px;
-  border-radius: 3px;
-  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.16);
+  color: var(--accent-text, var(--accent-custom));
 }
 
 /* Background Options Grid */
@@ -554,8 +532,8 @@ const handleVideoFileChange = (e: Event) => {
 .bg-card {
   display: flex;
   gap: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  padding: 12px 16px;
+  border-radius: 20px;
   background: var(--glass-surface-pill);
   border: 1px solid var(--glass-border-subtle);
   cursor: pointer;
@@ -568,9 +546,9 @@ const handleVideoFileChange = (e: Event) => {
 }
 
 .bg-card.active {
-  background: var(--glass-surface-elevated);
-  border-color: var(--accent-custom);
-  box-shadow: 0 0 16px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.35);
+  background: var(--selected-surface);
+  border: 1.5px solid var(--accent-custom);
+  box-shadow: var(--selected-shadow);
 }
 
 .bg-card-icon {
@@ -600,7 +578,7 @@ const handleVideoFileChange = (e: Event) => {
   padding: 16px;
   border-radius: 14px;
   background: var(--glass-surface-pill);
-  border: 1px dashed var(--glass-border);
+  border: 1px solid var(--glass-border);
 }
 
 .uploader-header {
@@ -638,6 +616,7 @@ const handleVideoFileChange = (e: Event) => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   padding: 18px 28px;
   border-top: 1px solid var(--glass-border-subtle);
 }

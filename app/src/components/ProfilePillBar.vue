@@ -3,15 +3,16 @@ import { ref, watch } from 'vue';
 import type { Profile } from '../types/keymap';
 import type { PicoBootloaderDevice } from '../composables/useSerial';
 import CosmicIcon from './CosmicIcon.vue';
-import DexPadLogo from './DexPadLogo.vue';
 
 const props = defineProps<{
   activeProfile?: Profile;
   profiles: Profile[];
   activeSlot: number;
   isDirty?: boolean;
+  isSaving?: boolean;
   isConnected?: boolean;
   bootloaderDevice?: PicoBootloaderDevice | null;
+  activeStage?: 'controller' | 'library' | 'bluetooth' | 'style';
 }>();
 
 const emit = defineEmits<{
@@ -36,14 +37,10 @@ watch(
   <div class="top-nav-bar">
     <!-- Left-aligned Active Game Profile Button -->
     <div class="top-profile-left">
-      <!-- DexPad Brand Lockup -->
-      <div class="brand-logo-pill" title="DexPad Universal Controller Studio">
-        <DexPadLogo variant="full" :size="30" />
-      </div>
-
       <!-- Game Profile Selector Button -->
       <button
         class="game-profile-btn"
+        :class="{ 'is-active': activeStage === 'library' }"
         title="Open Game Library & Profiles"
         @click="emit('open-library')"
       >
@@ -76,11 +73,10 @@ watch(
       <!-- Flash Pico Pill (shown when blank / BOOTSEL Pico detected) -->
       <button
         v-if="bootloaderDevice"
-        class="flash-pico-pill-btn"
+        class="nav-pill-btn"
         title="Blank Raspberry Pi Pico detected in BOOTSEL mode - Click to Flash"
         @click="emit('open-flasher')"
       >
-        <span class="flash-pulse-dot"></span>
         <CosmicIcon name="sparkles" size="13" />
         <span>Flash Pico</span>
       </button>
@@ -88,6 +84,7 @@ watch(
       <!-- Bluetooth Manager Pill -->
       <button
         class="nav-pill-btn"
+        :class="{ 'is-active': activeStage === 'bluetooth' }"
         title="Bluetooth Connections"
         @click="emit('open-hardware')"
       >
@@ -98,6 +95,7 @@ watch(
       <!-- Style Pill -->
       <button
         class="nav-pill-btn"
+        :class="{ 'is-active': activeStage === 'style' }"
         title="Style & Theme Settings"
         @click="emit('open-appearance')"
       >
@@ -108,13 +106,14 @@ watch(
       <!-- Save to Dongle Pill with Red / Green Indicator -->
       <button
         class="sync-pill-btn"
-        :class="{ 'is-dirty': isDirty }"
+        :class="{ 'is-dirty': isDirty, 'is-saving': isSaving }"
+        :disabled="isSaving"
         title="Save active profile to Dongle"
         @click="emit('save-to-dongle')"
       >
         <span class="conn-dot" :class="{ online: isConnected }"></span>
-        <span>Save to Dongle</span>
-        <span v-if="isDirty" class="pulse-dot"></span>
+        <span>{{ isSaving ? 'Saving...' : 'Save to Dongle' }}</span>
+        <span v-if="isDirty && !isSaving" class="pulse-dot"></span>
       </button>
     </div>
   </div>
@@ -137,25 +136,6 @@ watch(
   gap: 12px;
 }
 
-.brand-logo-pill {
-  display: flex;
-  align-items: center;
-  padding: 4px 12px 4px 6px;
-  border-radius: 9999px;
-  background: var(--glass-surface-pill);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-pill);
-  backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(180%);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.brand-logo-pill:hover {
-  border-color: rgba(56, 189, 248, 0.45);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25), 0 0 16px rgba(56, 189, 248, 0.25);
-  transform: translateY(-1px);
-}
-
 .game-profile-btn {
   display: flex;
   align-items: center;
@@ -171,11 +151,17 @@ watch(
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.game-profile-btn:hover {
-  background: var(--glass-surface-elevated);
+.game-profile-btn:hover,
+.game-profile-btn.is-active {
+  background: var(--selected-surface);
   border-color: var(--accent-custom);
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25), 0 0 16px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.3);
+  box-shadow: var(--selected-shadow);
+}
+
+.game-profile-btn.is-active .chevron-badge {
+  color: var(--accent-custom);
+  transform: rotate(180deg);
 }
 
 .game-thumb-avatar {
@@ -247,49 +233,6 @@ watch(
   gap: 12px;
 }
 
-.flash-pico-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 14px;
-  border-radius: 9999px;
-  background: rgba(14, 165, 233, 0.16);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  color: #38bdf8;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  backdrop-filter: blur(var(--glass-blur-val, 28px));
-  -webkit-backdrop-filter: blur(var(--glass-blur-val, 28px));
-  box-shadow: 0 0 16px rgba(14, 165, 233, 0.28);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  animation: pulseGlow 2.5s infinite ease-in-out;
-}
-
-.flash-pico-pill-btn:hover {
-  background: rgba(14, 165, 233, 0.28);
-  border-color: rgba(56, 189, 248, 0.7);
-  transform: translateY(-1px);
-  box-shadow: 0 0 20px rgba(14, 165, 233, 0.4);
-}
-
-.flash-pulse-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: #38bdf8;
-  box-shadow: 0 0 8px #38bdf8;
-}
-
-@keyframes pulseGlow {
-  0%, 100% {
-    box-shadow: 0 0 12px rgba(14, 165, 233, 0.2);
-  }
-  50% {
-    box-shadow: 0 0 20px rgba(14, 165, 233, 0.45);
-  }
-}
-
 .nav-pill-btn {
   display: flex;
   align-items: center;
@@ -308,12 +251,13 @@ watch(
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.nav-pill-btn:hover {
-  background: var(--glass-surface-elevated);
+.nav-pill-btn:hover,
+.nav-pill-btn.is-active {
+  background: var(--selected-surface);
   border-color: var(--accent-custom);
-  color: var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.25);
+  box-shadow: var(--selected-shadow);
 }
 
 .conn-dot {
@@ -360,6 +304,14 @@ watch(
 .sync-pill-btn.is-dirty {
   border-color: #f59e0b;
   color: #fbbf24;
+}
+
+.sync-pill-btn.is-saving {
+  border-color: var(--accent-custom);
+  background: var(--selected-surface);
+  color: var(--accent-text, var(--accent-custom));
+  box-shadow: var(--selected-shadow);
+  cursor: wait;
 }
 
 .pulse-dot {

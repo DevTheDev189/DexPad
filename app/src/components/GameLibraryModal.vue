@@ -13,6 +13,7 @@ defineProps<{
   isOpen: boolean;
   profiles: Profile[];
   activeSlot: number;
+  resettingSlot?: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   (e: 'add-game', entry: DiscoveredGame): void;
   (e: 'add-custom-game', name: string): void;
   (e: 'remove-profile', slot: number): void;
+  (e: 'reset-profile', slot: number): void;
 }>();
 
 // View mode: 'library' | 'search' | 'detail' | 'manual'
@@ -288,9 +290,12 @@ onMounted(() => {
 });
 
 const handleImageError = (game: DiscoveredGame) => {
-  // If Steam 600x900 fails, swap to RAWG background art fallback
+  // If Steam 600x900 fails, swap to RAWG background art fallback; otherwise remove broken-image entries
   if (game.fallbackCoverUrl && game.coverUrl !== game.fallbackCoverUrl) {
     game.coverUrl = game.fallbackCoverUrl;
+    game.fallbackCoverUrl = '';
+  } else {
+    searchResults.value = searchResults.value.filter((item) => item.id !== game.id);
   }
 };
 
@@ -320,9 +325,8 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 </script>
 
 <template>
-  <div v-if="isOpen" class="modal-backdrop" @click="emit('close')">
-    <div class="modal-card" @click.stop>
-      <!-- Modal Header -->
+  <div class="stage-panel-card glass-panel">
+    <!-- Stage Panel Header -->
       <header class="modal-header">
         <div class="header-left">
           <button
@@ -468,6 +472,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
             :key="prof.slot"
             class="game-card"
             :class="{ 'is-active': activeSlot === idx }"
+            :style="{ '--card-idx': Math.min(idx, 12) }"
             @click="handleSelectSavedGame(idx)"
           >
             <!-- Box Art Poster -->
@@ -487,21 +492,25 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
               <!-- Frosted Bottom Gradient -->
               <div class="poster-gradient"></div>
 
-              <!-- Active Badge -->
-              <span v-if="activeSlot === idx" class="active-badge">
-                <CosmicIcon name="check" size="11" />
-                <span>Active</span>
-              </span>
-
-              <!-- Delete Button on Hover -->
-              <button
-                v-if="profiles.length > 1"
-                class="delete-card-btn"
-                title="Remove game from library"
-                @click="handleDeleteSavedGame($event, idx)"
-              >
-                <CosmicIcon name="trash" size="12" />
-              </button>
+              <!-- Reset & Delete Buttons on Hover -->
+              <div class="card-hover-actions">
+                <button
+                  class="reset-card-btn"
+                  :disabled="resettingSlot === idx"
+                  title="Reset game to default controls"
+                  @click.stop="emit('reset-profile', idx)"
+                >
+                  <CosmicIcon name="refresh" size="12" :class="{ 'spin-icon': resettingSlot === idx }" />
+                </button>
+                <button
+                  v-if="profiles.length > 1"
+                  class="delete-card-btn"
+                  title="Remove game from library"
+                  @click="handleDeleteSavedGame($event, idx)"
+                >
+                  <CosmicIcon name="trash" size="12" />
+                </button>
+              </div>
             </div>
 
             <!-- Card Meta -->
@@ -684,9 +693,10 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
         <div v-else-if="viewMode === 'search'" class="search-view">
           <div v-if="searchResults.length > 0" class="game-grid">
             <div
-              v-for="game in searchResults"
+              v-for="(game, idx) in searchResults"
               :key="game.id"
               class="game-card search-card"
+              :style="{ '--card-idx': Math.min(idx, 12) }"
               @click="openGameDetail(game)"
             >
               <div class="poster-container">
@@ -891,35 +901,19 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
           </div>
         </div>
       </div>
-    </div>
   </div>
 </template>
 
 <style scoped>
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  background: rgba(3, 7, 18, 0.45);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 24px;
-}
-
-.modal-card {
+.stage-panel-card {
   width: 100%;
-  max-width: 960px;
-  max-height: 88vh;
+  max-width: 1060px;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border-radius: 24px;
-  background-color: var(--glass-surface-elevated);
+  background-color: var(--glass-surface);
   background-image: linear-gradient(
     135deg,
     rgba(var(--accent-custom-rgb, 125, 211, 252), calc(var(--glass-tint-val, 0.14) * 0.45)) 0%,
@@ -928,7 +922,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(190%);
   -webkit-backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(190%);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-glass-elevated);
+  box-shadow: var(--shadow-glass);
 }
 
 .modal-header {
@@ -950,8 +944,8 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 12px;
-  border-radius: 10px;
+  padding: 7px 14px;
+  border-radius: 9999px;
   font-size: 12px;
   font-weight: 600;
 }
@@ -1022,11 +1016,11 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 }
 
 .category-chip.active {
-  color: var(--accent-custom);
-  border-color: var(--accent-custom);
-  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.12);
-  box-shadow: 0 0 10px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.2);
-  font-weight: 600;
+  color: var(--accent-text, var(--accent-custom));
+  border: 1.5px solid var(--accent-custom);
+  background: var(--selected-surface);
+  box-shadow: var(--selected-shadow);
+  font-weight: 700;
 }
 
 .search-input-wrapper {
@@ -1035,8 +1029,8 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   gap: 10px;
   background: var(--glass-surface-elevated);
   border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  padding: 8px 14px;
+  border-radius: 9999px;
+  padding: 6px 8px 6px 16px;
   transition: all 0.2s ease;
 }
 
@@ -1091,10 +1085,10 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 }
 
 .search-submit-btn {
-  padding: 6px 14px;
+  padding: 6px 16px;
   font-size: 12px;
   font-weight: 600;
-  border-radius: 8px;
+  border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1124,6 +1118,19 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   gap: 18px;
 }
 
+@keyframes gameCardReveal {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.92) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1) translateY(0);
+  }
+}
+
 .game-card {
   position: relative;
   display: flex;
@@ -1134,6 +1141,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   overflow: hidden;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: gameCardReveal 0.40s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-idx, 0) * 32ms) both;
 }
 
 .game-card:hover {
@@ -1143,8 +1151,8 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 }
 
 .game-card.is-active {
-  border-color: var(--accent-custom);
-  box-shadow: 0 0 20px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.45);
+  border: 1.5px solid var(--accent-custom);
+  box-shadow: var(--selected-shadow);
 }
 
 /* Poster Container (2:3 Aspect Ratio) */
@@ -1184,31 +1192,14 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   pointer-events: none;
 }
 
-.active-badge {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 9999px;
-  background: var(--accent-custom);
-  color: var(--text-on-accent);
-  font-size: 10.5px;
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.6);
-  z-index: 2;
-}
-
 .genre-tag {
   position: absolute;
   bottom: 8px;
   left: 10px;
   font-size: 10px;
   font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 6px;
+  padding: 3px 9px;
+  border-radius: 9999px;
   background: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(8px);
   color: #f1f5f9;
@@ -1221,8 +1212,8 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   right: 10px;
   font-size: 9.5px;
   font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 6px;
+  padding: 3px 8px;
+  border-radius: 9999px;
   background: rgba(14, 165, 233, 0.85);
   color: #ffffff;
   z-index: 2;
@@ -1234,23 +1225,30 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   right: 10px;
   font-size: 9.5px;
   font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 6px;
+  padding: 3px 8px;
+  border-radius: 9999px;
   background: rgba(0, 0, 0, 0.65);
   color: var(--text-muted);
   z-index: 2;
 }
 
-.delete-card-btn {
+.card-hover-actions {
   position: absolute;
   top: 10px;
   right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 2;
+}
+
+.reset-card-btn,
+.delete-card-btn {
   width: 28px;
   height: 28px;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #ef4444;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1258,12 +1256,31 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   opacity: 0;
   transform: scale(0.9);
   transition: all 0.2s ease;
-  z-index: 2;
 }
 
-.game-card:hover .delete-card-btn {
+.reset-card-btn {
+  color: var(--accent-custom);
+}
+
+.delete-card-btn {
+  color: #ef4444;
+}
+
+.game-card:hover .reset-card-btn,
+.game-card:hover .delete-card-btn,
+.reset-card-btn:disabled {
   opacity: 1;
   transform: scale(1);
+}
+
+.reset-card-btn:hover:not(:disabled) {
+  background: var(--selected-surface);
+  border-color: var(--accent-custom);
+  box-shadow: var(--selected-shadow);
+}
+
+.spin-icon {
+  animation: spin 0.8s linear infinite;
 }
 
 .delete-card-btn:hover {
@@ -1324,7 +1341,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 /* Add Tile Card */
 .add-tile-card {
   border-radius: 18px;
-  border: 2px dashed var(--glass-border);
+  border: 1.5px solid var(--glass-border);
   background: var(--glass-surface-pill);
   display: flex;
   align-items: center;
@@ -1429,7 +1446,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
-  border-radius: 10px;
+  border-radius: 9999px;
   font-size: 12px;
   font-weight: 600;
   flex-shrink: 0;
@@ -1716,9 +1733,9 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(56, 189, 248, 0.2);
-  color: #38bdf8;
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.2);
+  color: var(--accent-custom);
+  border: 1px solid rgba(var(--accent-custom-rgb, 125, 211, 252), 0.35);
   text-transform: uppercase;
 }
 
@@ -1740,7 +1757,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  border-radius: 8px;
+  border-radius: 9999px;
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -1751,7 +1768,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  border-radius: 8px;
+  border-radius: 9999px;
   font-size: 11.5px;
   font-weight: 600;
   color: #f8fafc;
@@ -1764,7 +1781,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 
 .steaminput-link-btn:hover {
   background: rgba(255, 255, 255, 0.15);
-  border-color: #38bdf8;
+  border-color: var(--accent-custom);
   transform: translateY(-1px);
 }
 
@@ -1801,8 +1818,8 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   border: 1px solid var(--glass-border);
   color: var(--text-primary);
   font-size: 11.5px;
-  padding: 7px 12px;
-  border-radius: 8px;
+  padding: 7px 14px;
+  border-radius: 9999px;
   outline: none;
   transition: border-color 0.2s ease;
 }
@@ -1814,7 +1831,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 .sidb-import-btn {
   padding: 7px 16px;
   font-size: 11.5px;
-  border-radius: 8px;
+  border-radius: 9999px;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -1836,8 +1853,8 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 }
 
 .back-browse-btn {
-  padding: 9px 18px;
-  border-radius: 12px;
+  padding: 9px 20px;
+  border-radius: 9999px;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -1847,7 +1864,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   align-items: center;
   gap: 8px;
   padding: 9px 22px;
-  border-radius: 12px;
+  border-radius: 9999px;
   font-size: 13px;
   font-weight: 700;
 }
@@ -1870,8 +1887,8 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 14px;
-  border-radius: 12px;
+  padding: 8px 16px;
+  border-radius: 9999px;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
@@ -1889,9 +1906,9 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 14px;
+  padding: 0 16px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: 9999px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-primary);
@@ -1993,10 +2010,10 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 
 .glass-form-input {
   width: 100%;
-  padding: 11px 16px;
+  padding: 10px 18px;
   background: var(--input-bg);
   border: 1px solid var(--input-border);
-  border-radius: 12px;
+  border-radius: 9999px;
   color: var(--text-primary);
   font-size: 13px;
   font-family: inherit;
@@ -2061,9 +2078,9 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
 }
 
 .template-card-option.active {
-  border-color: var(--accent-custom);
-  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.12);
-  box-shadow: 0 0 16px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.15);
+  border: 1.5px solid var(--accent-custom);
+  background: var(--selected-surface);
+  box-shadow: var(--selected-shadow);
 }
 
 .tpl-radio-circle {
@@ -2124,7 +2141,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
   align-items: center;
   gap: 8px;
   padding: 10px 24px;
-  border-radius: 12px;
+  border-radius: 9999px;
   font-size: 13px;
   font-weight: 700;
 }

@@ -21,11 +21,6 @@ const boardTitle = computed(() => {
   return props.device.model || (props.device.is_pico_2 ? 'Raspberry Pi Pico 2 W' : 'Raspberry Pi Pico W');
 });
 
-const chipset = computed(() => {
-  if (!props.device) return 'RP2040 / RP2350';
-  return props.device.is_pico_2 ? 'RP2350 (Dual ARM Cortex-M33)' : 'RP2040 (Dual ARM Cortex-M0+)';
-});
-
 const isSuccess = computed(() => {
   return props.flashStatus && props.flashStatus.toLowerCase().includes('success');
 });
@@ -38,21 +33,22 @@ const handleFlash = () => {
 </script>
 
 <template>
-  <div v-if="isOpen && device" class="modal-backdrop" @click="emit('close')">
-    <div class="modal-card" @click.stop>
+  <Transition name="apple-modal">
+    <div v-if="isOpen && device" class="modal-backdrop" @click="emit('close')">
+    <div class="modal-card glass-panel-elevated" @click.stop>
       <!-- Modal Header -->
       <header class="modal-header">
         <div class="modal-title-group">
           <div class="title-glyph">
-            <CosmicIcon name="sparkles" size="20" />
+            <CosmicIcon name="sparkles" size="18" />
           </div>
           <div>
             <h3 class="modal-title">Hardware Flasher</h3>
-            <p class="modal-subtitle">Blank Raspberry Pi Pico detected in BOOTSEL mode</p>
+            <p class="modal-subtitle">Pico detected in BOOTSEL mode</p>
           </div>
         </div>
         <button class="close-btn" title="Dismiss" @click="emit('close')">
-          <CosmicIcon name="close" size="14" />
+          <CosmicIcon name="x" size="15" />
         </button>
       </header>
 
@@ -61,7 +57,7 @@ const handleFlash = () => {
         <!-- Hardware Detection Card -->
         <div class="device-banner">
           <div class="device-icon-wrap">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="pico-svg">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="pico-svg">
               <rect x="4" y="3" width="16" height="18" rx="2" />
               <rect x="8" y="7" width="8" height="6" rx="1" />
               <circle cx="8" cy="17" r="1" />
@@ -77,46 +73,27 @@ const handleFlash = () => {
               <span class="chip-badge">{{ device.is_pico_2 ? 'RP2350' : 'RP2040' }}</span>
             </div>
             <div class="device-details">
-              <span>Drive: <strong class="mono">{{ device.mount_path }}</strong> ({{ device.volume_name }})</span>
-              <span>•</span>
-              <span>{{ chipset }}</span>
+              <span>Drive <strong class="mono">{{ device.mount_path }}</strong></span>
             </div>
           </div>
         </div>
 
-        <!-- Description -->
-        <div class="flasher-explanation">
-          <p>
-            Your Raspberry Pi is currently in mass-storage <strong>BOOTSEL mode</strong>.
-            DexPad can automatically install the bridge firmware to transform your Pico into an ultra-low latency controller bridge for macOS.
-          </p>
-          <ul class="feature-bullets">
-            <li>
-              <CosmicIcon name="sparkles" size="12" class="bullet-icon" />
-              <span>Native USB composite keyboard & mouse output (bypasses macOS X-Input limitations).</span>
-            </li>
-            <li>
-              <CosmicIcon name="sparkles" size="12" class="bullet-icon" />
-              <span>Zero terminal commands or driver installs — 1-click automated UF2 flashing.</span>
-            </li>
-            <li>
-              <CosmicIcon name="sparkles" size="12" class="bullet-icon" />
-              <span>Auto-reboots directly into DexPad Dongle mode upon completion.</span>
-            </li>
-          </ul>
-        </div>
+        <!-- Concise Description -->
+        <p class="flasher-note">
+          Install the DexPad bridge firmware to enable low-latency controller mapping and auto-reboot into dongle mode.
+        </p>
 
         <!-- Flashing Status / Progress -->
         <div v-if="isFlashing" class="progress-container">
           <div class="progress-bar-wrap">
             <div class="progress-shimmer"></div>
           </div>
-          <span class="status-text">{{ flashStatus || 'Writing DexPad UF2 firmware...' }}</span>
+          <span class="status-text">{{ flashStatus || 'Writing DexPad firmware...' }}</span>
         </div>
 
         <!-- Success Message -->
         <div v-else-if="isSuccess" class="success-banner">
-          <CosmicIcon name="sparkles" size="16" class="success-icon" />
+          <CosmicIcon name="check" size="15" class="success-icon" />
           <span>{{ flashStatus }}</span>
         </div>
 
@@ -139,49 +116,46 @@ const handleFlash = () => {
           @click="handleFlash"
         >
           <CosmicIcon v-if="!isFlashing" name="sparkles" size="14" />
-          <span>{{ isFlashing ? 'Flashing...' : 'Flash DexPad Firmware' }}</span>
+          <span>{{ isFlashing ? 'Flashing...' : 'Install Firmware' }}</span>
         </button>
       </footer>
     </div>
-  </div>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
-  background-color: rgba(5, 7, 13, 0.65);
-  backdrop-filter: blur(12px);
+  z-index: 1000;
+  background-color: rgba(5, 7, 13, 0.26);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
-  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .modal-card {
   width: 100%;
-  max-width: 520px;
-  background: var(--glass-surface, rgba(15, 23, 42, 0.85));
-  backdrop-filter: blur(32px) saturate(180%);
-  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.12));
-  border-radius: 20px;
-  box-shadow:
-    0 24px 48px -12px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  max-width: 440px;
+  background-color: var(--glass-surface-elevated);
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  box-shadow: var(--shadow-glass-elevated);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 24px 16px 24px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 18px 22px 14px 22px;
+  border-bottom: 1px solid var(--glass-border-subtle);
 }
 
 .modal-title-group {
@@ -194,35 +168,36 @@ const handleFlash = () => {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.16);
+  border: 1px solid rgba(var(--accent-custom-rgb, 125, 211, 252), 0.30);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #38bdf8;
+  color: var(--accent-text, var(--accent-custom));
 }
 
 .modal-title {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--text-primary, #f8fafc);
+  color: var(--text-primary);
 }
 
 .modal-subtitle {
   margin: 2px 0 0 0;
-  font-size: 0.8rem;
-  color: var(--text-secondary, #94a3b8);
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .close-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-secondary, #94a3b8);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--glass-surface-pill);
+  border: 1px solid var(--glass-border-subtle);
+  color: var(--text-secondary);
   cursor: pointer;
-  padding: 6px;
-  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -230,44 +205,44 @@ const handleFlash = () => {
 }
 
 .close-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--glass-surface-elevated);
+  color: var(--text-primary);
 }
 
 .modal-body {
-  padding: 20px 24px;
+  padding: 18px 22px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .device-banner {
   display: flex;
   align-items: center;
-  gap: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 14px 16px;
+  gap: 12px;
+  background: var(--glass-surface-pill);
+  border: 1px solid var(--glass-border-subtle);
+  padding: 12px 14px;
   border-radius: 14px;
 }
 
 .device-icon-wrap {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: rgba(14, 165, 233, 0.12);
-  border: 1px solid rgba(14, 165, 233, 0.24);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.14);
+  border: 1px solid rgba(var(--accent-custom-rgb, 125, 211, 252), 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #38bdf8;
+  color: var(--accent-text, var(--accent-custom));
   flex-shrink: 0;
 }
 
 .device-info {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   flex: 1;
   min-width: 0;
 }
@@ -279,64 +254,36 @@ const handleFlash = () => {
 }
 
 .device-name {
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--text-primary, #f8fafc);
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--text-primary);
 }
 
 .chip-badge {
-  background: rgba(56, 189, 248, 0.18);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  color: #38bdf8;
-  font-size: 0.7rem;
-  font-weight: 600;
+  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.18);
+  border: 1px solid rgba(var(--accent-custom-rgb, 125, 211, 252), 0.35);
+  color: var(--accent-text, var(--accent-custom));
+  font-size: 10.5px;
+  font-weight: 700;
   padding: 1px 7px;
   border-radius: 9999px;
-  letter-spacing: 0.03em;
 }
 
 .device-details {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
-  color: var(--text-secondary, #94a3b8);
+  font-size: 11.5px;
+  color: var(--text-secondary);
 }
 
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  color: #cbd5e1;
+  font-family: var(--font-mono, monospace);
+  color: var(--text-primary);
 }
 
-.flasher-explanation p {
-  margin: 0 0 10px 0;
-  font-size: 0.85rem;
-  line-height: 1.45;
-  color: var(--text-secondary, #94a3b8);
-}
-
-.feature-bullets {
+.flasher-note {
   margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.feature-bullets li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 0.82rem;
-  line-height: 1.4;
-  color: var(--text-secondary, #cbd5e1);
-}
-
-.bullet-icon {
-  color: #38bdf8;
-  margin-top: 2px;
-  flex-shrink: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 /* Progress Bar */
@@ -345,8 +292,8 @@ const handleFlash = () => {
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  background: rgba(56, 189, 248, 0.08);
-  border: 1px solid rgba(56, 189, 248, 0.2);
+  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.08);
+  border: 1px solid rgba(var(--accent-custom-rgb, 125, 211, 252), 0.2);
   border-radius: 12px;
 }
 
@@ -362,7 +309,7 @@ const handleFlash = () => {
 .progress-shimmer {
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, #38bdf8, #818cf8, #38bdf8);
+  background: linear-gradient(90deg, var(--accent-custom), var(--accent-skew-1), var(--accent-custom));
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite linear;
 }
@@ -374,7 +321,7 @@ const handleFlash = () => {
 
 .status-text {
   font-size: 0.8rem;
-  color: #38bdf8;
+  color: var(--accent-custom);
   font-weight: 500;
   text-align: center;
 }
@@ -409,63 +356,53 @@ const handleFlash = () => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  padding: 16px 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(0, 0, 0, 0.1);
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--glass-border-subtle);
+  background: var(--glass-surface-pill);
 }
 
 .btn-secondary {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--text-primary, #f8fafc);
-  padding: 8px 18px;
+  background: var(--btn-bg);
+  border: 1px solid var(--btn-border);
+  color: var(--text-primary);
+  padding: 8px 16px;
   border-radius: 10px;
-  font-size: 0.85rem;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--glass-surface-elevated);
 }
 
 .btn-primary {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-  padding: 8px 20px;
+  background: var(--accent-custom);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: var(--text-on-accent, #ffffff);
+  padding: 8px 18px;
   border-radius: 10px;
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
+  box-shadow: 0 4px 12px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.35);
   transition: all 0.15s ease;
 }
 
 .btn-primary:hover:not(:disabled) {
-  opacity: 0.94;
+  filter: brightness(1.06);
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.45);
+  box-shadow: 0 6px 16px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.45);
 }
 
 .btn-primary:disabled {
   opacity: 0.6;
   cursor: not-allowed;
   transform: none;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes popIn {
-  from { opacity: 0; transform: scale(0.96) translateY(6px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 </style>

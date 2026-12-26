@@ -1,18 +1,41 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import type { StickConfig } from '../types/keymap';
+import { ref, computed } from 'vue';
+import type { StickConfig, ButtonBinding } from '../types/keymap';
+import { formatButtonBindingSummary } from '../types/keymap';
+import type { PlatformLegendMode } from '../types/controllers';
 import CosmicIcon from './CosmicIcon.vue';
 import ControllerButtonIcon from './ControllerButtonIcon.vue';
+import GlassSlider from './GlassSlider.vue';
 
-const props = defineProps<{
-  stickId: 'left_stick' | 'right_stick';
-  config: StickConfig;
-}>();
+const props = withDefaults(
+  defineProps<{
+    stickId: 'left_stick' | 'right_stick';
+    config: StickConfig;
+    clickBinding?: ButtonBinding;
+    platformMode?: PlatformLegendMode;
+  }>(),
+  {
+    platformMode: 'playstation',
+  }
+);
 
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'save', config: StickConfig): void;
+  (e: 'rebind-click', id: 'l3' | 'r3'): void;
+  (e: 'clear-click', id: 'l3' | 'r3'): void;
 }>();
+
+const clickControlId = computed<'l3' | 'r3'>(() => (props.stickId === 'left_stick' ? 'l3' : 'r3'));
+
+const clickLabel = computed(() => {
+  const isLeft = props.stickId === 'left_stick';
+  if (props.platformMode === 'xbox') return isLeft ? 'LS (Left Stick Click)' : 'RS (Right Stick Click)';
+  if (props.platformMode === 'nintendo') return isLeft ? 'Left Stick Click' : 'Right Stick Click';
+  return isLeft ? 'L3 (Left Stick Click)' : 'R3 (Right Stick Click)';
+});
+
+const clickBindingDisplay = computed(() => formatButtonBindingSummary(props.clickBinding));
 
 const mode = ref<'digital_keys' | 'mouse' | 'none'>(props.config.mode || 'digital_keys');
 const deadzone = ref<number>(props.config.deadzone || 150);
@@ -136,13 +159,11 @@ const saveChanges = () => {
             <span>Sensitivity</span>
             <span class="val-tag">{{ sensitivity.toFixed(1) }}x</span>
           </div>
-          <input
-            v-model.number="sensitivity"
-            type="range"
-            min="0.2"
-            max="4.0"
-            step="0.1"
-            class="cosmic-slider"
+          <GlassSlider
+            v-model="sensitivity"
+            :min="0.2"
+            :max="4.0"
+            :step="0.1"
           />
         </div>
 
@@ -186,14 +207,41 @@ const saveChanges = () => {
             <span>Stick Deadzone (0 - 500)</span>
             <span class="val-tag">{{ deadzone }}</span>
           </div>
-          <input
-            v-model.number="deadzone"
-            type="range"
-            min="10"
-            max="400"
-            step="5"
-            class="cosmic-slider"
+          <GlassSlider
+            v-model="deadzone"
+            :min="10"
+            :max="400"
+            :step="5"
           />
+        </div>
+      </div>
+
+      <!-- Integrated Stick Click (L3 / R3) Binding -->
+      <div class="setting-section">
+        <label class="section-label">STICK CLICK BUTTON</label>
+        <div class="stick-click-row">
+          <div class="stick-click-info">
+            <ControllerButtonIcon :control-id="clickControlId" :platform-mode="platformMode" size="22" />
+            <span class="stick-click-name">{{ clickLabel }}</span>
+          </div>
+          <div class="stick-click-actions">
+            <span class="click-binding-pill" :class="{ unmapped: !clickBinding || clickBinding.type === 'none' }">
+              {{ clickBindingDisplay }}
+            </span>
+            <button type="button" class="click-map-btn" @click="emit('rebind-click', clickControlId)">
+              <CosmicIcon name="edit" size="12" />
+              <span>Map Key</span>
+            </button>
+            <button
+              type="button"
+              class="click-clear-btn"
+              :disabled="!clickBinding || clickBinding.type === 'none'"
+              title="Clear stick click binding"
+              @click="emit('clear-click', clickControlId)"
+            >
+              <CosmicIcon name="x" size="11" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -213,9 +261,9 @@ const saveChanges = () => {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(3, 7, 18, 0.35);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(3, 7, 18, 0.20);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -409,32 +457,29 @@ const saveChanges = () => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: var(--slider-track-bg);
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--slider-track-border);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2);
+  background: var(--glass-surface-pill);
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border-subtle);
 }
 
 .slider-header {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
 .val-tag {
-  color: var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
   font-weight: 700;
-  font-family: ui-monospace, monospace;
-}
-
-.cosmic-slider {
-  width: 100%;
-  accent-color: var(--accent-custom);
-  cursor: pointer;
-  height: 6px;
-  border-radius: 3px;
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.16);
+  font-family: var(--font-mono, ui-monospace, monospace);
 }
 
 .curve-selection {
@@ -485,6 +530,97 @@ const saveChanges = () => {
 .cosmic-check {
   accent-color: var(--accent-custom);
   cursor: pointer;
+}
+
+/* Stick Click Row */
+.stick-click-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--glass-surface-pill);
+  border: 1px solid var(--glass-border-subtle);
+}
+
+.stick-click-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stick-click-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stick-click-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.click-binding-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-text, var(--accent-custom));
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  padding: 4px 10px;
+  border-radius: 9999px;
+}
+
+.click-binding-pill.unmapped {
+  color: var(--text-muted);
+  font-weight: 500;
+  border-color: var(--glass-border-subtle);
+}
+
+.click-map-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--btn-bg);
+  border: 1px solid var(--btn-border);
+  color: var(--text-primary);
+  transition: all 0.2s ease;
+}
+
+.click-map-btn:hover {
+  border-color: var(--accent-custom);
+  color: var(--accent-custom);
+}
+
+.click-clear-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.click-clear-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+}
+
+.click-clear-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
 }
 
 /* Footer */

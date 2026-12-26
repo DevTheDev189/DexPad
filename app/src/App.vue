@@ -1,35 +1,90 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue';
-import type { ControllerControlId, ButtonBinding, StickConfig } from './types/keymap';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import type { ControllerControlId, ButtonBinding, StickConfig, TrackpadConfig, LightbarConfig } from './types/keymap';
+import { DEFAULT_LIGHTBAR_CONFIG } from './types/keymap';
 import type { PlatformLegendMode, ChassisFinish } from './types/controllers';
 import AmbientBackground from './components/AmbientBackground.vue';
 import ProfilePillBar from './components/ProfilePillBar.vue';
 import PS5ControllerView from './components/PS5ControllerView.vue';
 import MappingTable from './components/MappingTable.vue';
-import KeyCaptureModal from './components/KeyCaptureModal.vue';
-import StickConfigModal from './components/StickConfigModal.vue';
-import DpadConfigModal from './components/DpadConfigModal.vue';
+import ControlInspector from './components/ControlInspector.vue';
 import GameLibraryModal from './components/GameLibraryModal.vue';
 import HardwareBridgeModal from './components/HardwareBridgeModal.vue';
 import AppearanceSettingsModal from './components/AppearanceSettingsModal.vue';
 import PicoFlasherModal from './components/PicoFlasherModal.vue';
 import CosmicIcon from './components/CosmicIcon.vue';
+import StartupSplash from './components/StartupSplash.vue';
 import type { DiscoveredGame } from './services/gameDiscoveryService';
 import { useProfiles } from './composables/useProfiles';
 import { useSerial } from './composables/useSerial';
-import { useTheme } from './composables/useTheme';
+import { useTheme, hexToRgbTuple } from './composables/useTheme';
+
+type StageMode = 'controller' | 'library' | 'bluetooth' | 'style';
 
 const platformMode = ref<PlatformLegendMode>('playstation');
 const chassisFinish = ref<ChassisFinish>('sky_blue');
-const showHardwareModal = ref(false);
-const isAppearanceModalOpen = ref(false);
+const stageMode = ref<StageMode>('controller');
+const rightPaneMode = ref<'table' | 'inspector'>('table');
+const rightPaneDir = ref<'forward' | 'back'>('forward');
+const isReturningToStage = ref(false);
+let returnStageTimer: ReturnType<typeof setTimeout> | null = null;
 const isPicoFlasherModalOpen = ref(false);
+const showStartupSplash = ref(true);
 const dismissedBootloaderPath = ref<string | null>(null);
 
-const { applyThemeToDOM } = useTheme();
+const { applyThemeToDOM, config: themeConfig } = useTheme();
+
+watch(stageMode, (next, prev) => {
+  if (prev !== 'controller' && next === 'controller') {
+    isReturningToStage.value = true;
+    if (returnStageTimer) clearTimeout(returnStageTimer);
+    returnStageTimer = setTimeout(() => {
+      isReturningToStage.value = false;
+    }, 920);
+  } else if (next !== 'controller') {
+    isReturningToStage.value = false;
+    if (returnStageTimer) clearTimeout(returnStageTimer);
+  }
+});
+
+const toggleStage = (mode: Exclude<StageMode, 'controller'>) => {
+  stageMode.value = stageMode.value === mode ? 'controller' : mode;
+};
+
+const openInspector = (id: ControllerControlId) => {
+  const normalizedId: ControllerControlId = id === 'dpad' ? 'dpad_up' : id;
+  selectedControl.value = normalizedId;
+  if (rightPaneMode.value !== 'inspector') {
+    rightPaneDir.value = 'forward';
+    rightPaneMode.value = 'inspector';
+  }
+};
+
+const closeInspector = () => {
+  if (rightPaneMode.value !== 'table') {
+    rightPaneDir.value = 'back';
+    rightPaneMode.value = 'table';
+  }
+};
+
+const handleGlobalKeydown = (e: KeyboardEvent) => {
+  if (e.key !== 'Escape') return;
+  if (isPicoFlasherModalOpen.value) {
+    handleCloseFlasher();
+  } else if (stageMode.value !== 'controller') {
+    stageMode.value = 'controller';
+  } else if (rightPaneMode.value === 'inspector') {
+    closeInspector();
+  }
+};
 
 onMounted(() => {
   applyThemeToDOM();
+  window.addEventListener('keydown', handleGlobalKeydown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown);
 });
 
 // Query parameter initialization for testing and automated showcase renders
@@ -52,6 +107,9 @@ const {
   removeProfile,
   updateButtonBinding,
   updateStickConfig,
+  updateTrackpadConfig,
+  updateLightbarConfig,
+  resetProfileToDefault,
   markClean,
 } = useProfiles();
 
@@ -66,21 +124,54 @@ if (typeof window !== 'undefined') {
 const {
   ports,
   selectedPort,
+  isConnected,
   connectionStatus,
   detectedControllerType,
   detectedControllerName,
   picoBootloaderDevice,
   isFlashingPico,
+  isSavingProfile,
   flashStatusMessage,
   flashError,
+  bluetoothDevices,
+  isScanningBluetooth,
+  pairingMac,
   telemetryData,
+  debugLogs,
   refreshPorts,
   connect,
   disconnect,
   sendProfileToDevice,
   switchDeviceSlot,
   flashPico,
+  startPicoBluetoothScan,
+  stopPicoBluetoothScan,
+  refreshPicoBluetoothDevices,
+  pairBluetoothDevice,
+  disconnectBluetoothDevice,
+  sendLightbarColor,
 } = useSerial();
+
+// Active per-game PS5 lightbar color (falls back to theme accent when matchTheme is enabled)
+const activeLightbarHex = computed(() => {
+  const lb = activeProfile.value.lightbar;
+  if (!lb || lb.matchTheme) {
+    return themeConfig.value.accentColor;
+  }
+  return lb.color || themeConfig.value.accentColor;
+});
+
+// Sync PS5 DualSense lightbar color whenever per-game color, slot, or dongle/controller updates
+watch(
+  [activeLightbarHex, activeSlot, isConnected, connectionStatus, detectedControllerType],
+  ([hex, , connected, status]) => {
+    if (connected || status === 'ready') {
+      const { r, g, b } = hexToRgbTuple(hex);
+      sendLightbarColor(r, g, b);
+    }
+  },
+  { immediate: true }
+);
 
 // Auto-detect controller type and sync 2D visual & platform legends
 watch(detectedControllerType, (newType) => {
@@ -112,25 +203,6 @@ const handleFlashPico = async (target?: string) => {
   }
 };
 
-// Modal States
-const isGameLibraryModalOpen = ref(false);
-const capturingControlId = ref<ControllerControlId | null>(null);
-const configuringStickId = ref<'left_stick' | 'right_stick' | null>(null);
-const isDpadConfigModalOpen = ref(false);
-
-const handleOpenDpadConfig = () => {
-  isDpadConfigModalOpen.value = true;
-};
-
-const handleSaveDpadConfig = (bindings: { up: string; down: string; left: string; right: string }) => {
-  updateButtonBinding('dpad_up', { type: bindings.up ? 'key' : 'none', code: bindings.up });
-  updateButtonBinding('dpad_down', { type: bindings.down ? 'key' : 'none', code: bindings.down });
-  updateButtonBinding('dpad_left', { type: bindings.left ? 'key' : 'none', code: bindings.left });
-  updateButtonBinding('dpad_right', { type: bindings.right ? 'key' : 'none', code: bindings.right });
-  showToast('Saved D-Pad configuration');
-  isDpadConfigModalOpen.value = false;
-};
-
 // Toast
 const toastMessage = ref<string | null>(null);
 let toastTimer: any = null;
@@ -145,20 +217,12 @@ const showToast = (msg: string) => {
 
 // Handlers
 const handleSelectControl = (id: ControllerControlId) => {
-  selectedControl.value = id;
+  const normalizedId: ControllerControlId = id === 'dpad' ? 'dpad_up' : id;
+  selectedControl.value = normalizedId;
 };
 
 const handleConfigureControl = (id: ControllerControlId) => {
-  selectedControl.value = id;
-  if (id === 'left_stick') {
-    handleOpenStickConfig('left_stick');
-  } else if (id === 'right_stick') {
-    handleOpenStickConfig('right_stick');
-  } else if (id === 'dpad') {
-    handleOpenDpadConfig();
-  } else {
-    handleOpenRebind(id);
-  }
+  openInspector(id);
 };
 
 const handleSelectProfile = (slot: number) => {
@@ -171,6 +235,7 @@ const handleAddGameFromDatabase = (game: DiscoveredGame) => {
   const newSlot = addGameProfile({
     name: game.name,
     gameTitle: game.name,
+    steamAppId: game.steamAppId,
     coverUrl: game.coverUrl,
     genre: game.genre,
     description: game.description,
@@ -197,51 +262,93 @@ const handleRemoveProfile = (slot: number) => {
   showToast(`Removed "${name}" from Library`);
 };
 
+const resettingProfileSlot = ref<number | null>(null);
+
+const handleResetProfile = async (slot: number) => {
+  if (resettingProfileSlot.value !== null) return;
+  resettingProfileSlot.value = slot;
+  try {
+    const res = await resetProfileToDefault(slot);
+    if (!res) return;
+    if (res.source === 'coded') {
+      showToast(`Reset "${res.name}" to built-in default`);
+    } else if (res.source === 'steam') {
+      showToast(`Reset "${res.name}" to Steam community default`);
+    } else {
+      showToast(`Reset all controls for "${res.name}"`);
+    }
+  } finally {
+    resettingProfileSlot.value = null;
+  }
+};
+
 const handleSaveToDevice = async () => {
-  const success = await sendProfileToDevice(activeProfile.value);
+  const rgb = hexToRgbTuple(activeLightbarHex.value);
+  const success = await sendProfileToDevice(activeProfile.value, rgb);
   if (success) {
     markClean();
     showToast(`Saved "${activeProfile.value.name}" to Dongle Flash!`);
   } else {
-    showToast('Failed to save to dongle');
+    showToast('Failed to save to dongle — check connection');
   }
-};
-
-const handleOpenRebind = (id: ControllerControlId) => {
-  capturingControlId.value = id;
 };
 
 const handleClearBinding = (id: ControllerControlId) => {
-  updateButtonBinding(id, { type: 'none' });
-  showToast(`Cleared binding for ${id.toUpperCase()}`);
-};
-
-const handleCapturedBinding = (binding: ButtonBinding) => {
-  if (capturingControlId.value) {
-    updateButtonBinding(capturingControlId.value, binding);
-    showToast(`Mapped ${capturingControlId.value.toUpperCase()} to ${binding.code || binding.type}`);
+  if (id === 'left_stick') {
+    updateStickConfig('left', { ...activeProfile.value.sticks.left, mode: 'none' });
+    showToast('Disabled Left Stick');
+  } else if (id === 'right_stick') {
+    updateStickConfig('right', { ...activeProfile.value.sticks.right, mode: 'none' });
+    showToast('Disabled Right Stick');
+  } else if (id === 'touchpad') {
+    const base = activeProfile.value.trackpad ?? {
+      enabled: false,
+      sensitivity: 1.25,
+      clickAction: 'mouse_button',
+      clickCode: 'MOUSE_LEFT',
+      tapToClick: true,
+      twoFingerScroll: true,
+      scrollSpeed: 1.0,
+    };
+    updateTrackpadConfig({ ...base, enabled: false });
+    showToast('Disabled Touchpad');
+  } else if (id === 'lightbar') {
+    updateLightbarConfig({ ...DEFAULT_LIGHTBAR_CONFIG });
+    showToast('Reset Lightbar to Match Theme');
+  } else if (id === 'dpad') {
+    updateButtonBinding('dpad_up', { type: 'none' });
+    updateButtonBinding('dpad_down', { type: 'none' });
+    updateButtonBinding('dpad_left', { type: 'none' });
+    updateButtonBinding('dpad_right', { type: 'none' });
+    showToast('Cleared D-Pad bindings');
+  } else {
+    updateButtonBinding(id, { type: 'none' });
+    showToast(`Cleared binding for ${id.toUpperCase()}`);
   }
-  capturingControlId.value = null;
 };
 
-const handleOpenStickConfig = (stickId: 'left_stick' | 'right_stick') => {
-  configuringStickId.value = stickId;
+const handleInspectorUpdateBinding = (id: ControllerControlId, binding: ButtonBinding) => {
+  updateButtonBinding(id, binding);
 };
 
-const handleSaveStickConfig = (config: StickConfig) => {
-  if (configuringStickId.value === 'left_stick') {
-    updateStickConfig('left', config);
-    showToast('Updated Left Stick configuration');
-  } else if (configuringStickId.value === 'right_stick') {
-    updateStickConfig('right', config);
-    showToast('Updated Right Stick configuration');
-  }
-  configuringStickId.value = null;
+const handleInspectorUpdateStick = (stick: 'left' | 'right', config: StickConfig) => {
+  updateStickConfig(stick, config);
+};
+
+const handleInspectorUpdateTrackpad = (config: TrackpadConfig) => {
+  updateTrackpadConfig(config);
+};
+
+const handleInspectorUpdateLightbar = (config: LightbarConfig) => {
+  updateLightbarConfig(config);
 };
 </script>
 
 <template>
   <div class="app-root">
+    <!-- Steam Big Picture / Netflix-style Startup Splash -->
+    <StartupSplash v-if="showStartupSplash" @done="showStartupSplash = false" />
+
     <!-- Galaxy Space Background -->
     <AmbientBackground />
 
@@ -253,112 +360,162 @@ const handleSaveStickConfig = (config: StickConfig) => {
         :profiles="profiles"
         :active-slot="activeSlot"
         :is-dirty="isDirty"
-        :is-connected="connectionStatus === 'ready'"
+        :is-saving="isSavingProfile"
+        :is-connected="isConnected || connectionStatus === 'ready'"
         :bootloader-device="picoBootloaderDevice"
-        @open-library="isGameLibraryModalOpen = true"
+        :active-stage="stageMode"
+        @open-library="toggleStage('library')"
         @save-to-dongle="handleSaveToDevice"
-        @open-appearance="isAppearanceModalOpen = true"
-        @open-hardware="showHardwareModal = true"
+        @open-appearance="toggleStage('style')"
+        @open-hardware="toggleStage('bluetooth')"
         @open-flasher="isPicoFlasherModalOpen = true"
       />
 
-      <!-- Main Split View Stage -->
+      <!-- Main Spatial Workspace Stage -->
       <main class="main-split-stage">
-        <!-- Left Side: Interactive 2D Controller Render with Hotspots -->
-        <section class="left-pane">
-          <PS5ControllerView
-            :selected-control="selectedControl"
-            :buttons="activeProfile.buttons"
-            :left-stick="activeProfile.sticks.left"
-            :right-stick="activeProfile.sticks.right"
-            :telemetry="telemetryData"
-            :platform-mode="platformMode"
-            :chassis-finish="chassisFinish"
-            @select-control="handleSelectControl"
-            @configure-control="handleConfigureControl"
-            @update:platform-mode="platformMode = $event"
-          />
-        </section>
+        <div
+          class="split-workspace"
+          :class="{
+            'is-parted': stageMode !== 'controller',
+            'is-returning': isReturningToStage && stageMode === 'controller',
+          }"
+        >
+          <!-- Left Side: Interactive 2D Controller Render with Hotspots -->
+          <section class="left-pane">
+            <PS5ControllerView
+              :selected-control="selectedControl"
+              :buttons="activeProfile.buttons"
+              :left-stick="activeProfile.sticks.left"
+              :right-stick="activeProfile.sticks.right"
+              :telemetry="telemetryData"
+              :platform-mode="platformMode"
+              :chassis-finish="chassisFinish"
+              @select-control="handleSelectControl"
+              @configure-control="handleConfigureControl"
+              @update:platform-mode="platformMode = $event"
+            />
+          </section>
 
-        <!-- Right Side: Mapping Table with Floating Pill Rows -->
-        <section class="right-pane">
-          <MappingTable
-            :platform-mode="platformMode"
-            :selected-control="selectedControl"
-            :buttons="activeProfile.buttons"
-            :left-stick="activeProfile.sticks.left"
-            :right-stick="activeProfile.sticks.right"
-            @select-control="handleSelectControl"
-            @rebind="handleOpenRebind"
-            @clear-binding="handleClearBinding"
-            @configure-stick="handleOpenStickConfig"
-            @configure-dpad="handleOpenDpadConfig"
-          />
-        </section>
+          <!-- Right Side: Spatial Slide between All Controls & Single Control Inspector -->
+          <section class="right-pane">
+            <Transition
+              :name="rightPaneDir === 'forward' ? 'pane-forward' : 'pane-back'"
+              mode="out-in"
+              :duration="{ enter: 520, leave: 480 }"
+            >
+              <MappingTable
+                v-if="rightPaneMode === 'table' || !selectedControl"
+                key="table"
+                :platform-mode="platformMode"
+                :selected-control="selectedControl"
+                :buttons="activeProfile.buttons"
+                :left-stick="activeProfile.sticks.left"
+                :right-stick="activeProfile.sticks.right"
+                :trackpad-config="activeProfile.trackpad"
+                :lightbar-config="activeProfile.lightbar"
+                :theme-accent="themeConfig.accentColor"
+                :is-resetting="resettingProfileSlot === activeSlot"
+                @select-control="openInspector"
+                @rebind="openInspector"
+                @clear-binding="handleClearBinding"
+                @configure-stick="openInspector"
+                @configure-dpad="openInspector('dpad_up')"
+                @configure-trackpad="openInspector('touchpad')"
+                @reset-default="handleResetProfile(activeSlot)"
+              />
+              <ControlInspector
+                v-else-if="selectedControl"
+                key="inspector"
+                :control-id="selectedControl"
+                :platform-mode="platformMode"
+                :disabled="stageMode !== 'controller'"
+                :binding="activeProfile.buttons[selectedControl]"
+                :stick-config="
+                  selectedControl === 'left_stick'
+                    ? activeProfile.sticks.left
+                    : selectedControl === 'right_stick'
+                      ? activeProfile.sticks.right
+                      : undefined
+                "
+                :click-binding="
+                  selectedControl === 'left_stick'
+                    ? activeProfile.buttons.l3
+                    : selectedControl === 'right_stick'
+                      ? activeProfile.buttons.r3
+                      : undefined
+                "
+                :trackpad-config="activeProfile.trackpad"
+                :lightbar-config="activeProfile.lightbar"
+                :theme-accent="themeConfig.accentColor"
+                @back="closeInspector"
+                @select-control="openInspector"
+                @update-binding="handleInspectorUpdateBinding"
+                @clear-control="handleClearBinding"
+                @update-stick="handleInspectorUpdateStick"
+                @update-trackpad="handleInspectorUpdateTrackpad"
+                @update-lightbar="handleInspectorUpdateLightbar"
+              />
+            </Transition>
+          </section>
+        </div>
+
+        <!-- Stage Overlay Panels (Drop Down from Top when Left/Right Panes Part) -->
+        <Transition name="stage-drop" mode="out-in" :duration="{ enter: 820, leave: 620 }">
+          <div
+            v-if="stageMode !== 'controller'"
+            :key="stageMode"
+            class="stage-overlay-wrap"
+            @click.self="stageMode = 'controller'"
+          >
+            <GameLibraryModal
+              v-if="stageMode === 'library'"
+              :is-open="true"
+              :profiles="profiles"
+              :active-slot="activeSlot"
+              :resetting-slot="resettingProfileSlot"
+              @close="stageMode = 'controller'"
+              @select-profile="handleSelectProfile"
+              @add-game="handleAddGameFromDatabase"
+              @add-custom-game="handleAddCustomGame"
+              @remove-profile="handleRemoveProfile"
+              @reset-profile="handleResetProfile"
+            />
+
+            <HardwareBridgeModal
+              v-else-if="stageMode === 'bluetooth'"
+              :is-open="true"
+              :ports="ports"
+              :selected-port="selectedPort"
+              :is-connected="isConnected || connectionStatus === 'ready'"
+              :active-profile="activeProfile"
+              :bluetooth-devices="bluetoothDevices"
+              :is-scanning-bt="isScanningBluetooth"
+              :pairing-mac="pairingMac"
+              :debug-logs="debugLogs"
+              @close="stageMode = 'controller'"
+              @connect="connect($event)"
+              @disconnect="disconnect"
+              @refresh-ports="refreshPorts"
+              @sync-profile="handleSaveToDevice"
+              @select-controller="platformMode = $event as PlatformLegendMode"
+              @start-bt-scan="startPicoBluetoothScan"
+              @stop-bt-scan="stopPicoBluetoothScan"
+              @refresh-bt-devices="refreshPicoBluetoothDevices"
+              @pair-bt="pairBluetoothDevice($event)"
+              @disconnect-bt="disconnectBluetoothDevice"
+            />
+
+            <AppearanceSettingsModal
+              v-else-if="stageMode === 'style'"
+              :is-open="true"
+              @close="stageMode = 'controller'"
+            />
+          </div>
+        </Transition>
       </main>
     </div>
 
-    <!-- Modals -->
-    <!-- Hardware Dongle & Bluetooth Pairing Modal -->
-    <HardwareBridgeModal
-      :is-open="showHardwareModal"
-      :ports="ports"
-      :selected-port="selectedPort"
-      :is-connected="connectionStatus === 'ready'"
-      :active-profile="activeProfile"
-      @close="showHardwareModal = false"
-      @connect="connect($event)"
-      @disconnect="disconnect"
-      @refresh-ports="refreshPorts"
-      @sync-profile="handleSaveToDevice"
-      @select-controller="platformMode = $event as PlatformLegendMode"
-    />
-
-    <!-- Key Capture / Rebind Modal -->
-    <KeyCaptureModal
-      v-if="capturingControlId"
-      :control-id="capturingControlId"
-      :platform-mode="platformMode"
-      @captured="handleCapturedBinding"
-      @close="capturingControlId = null"
-    />
-
-    <!-- Analog Stick Configuration Modal -->
-    <StickConfigModal
-      v-if="configuringStickId"
-      :stick-id="configuringStickId"
-      :config="configuringStickId === 'left_stick' ? activeProfile.sticks.left : activeProfile.sticks.right"
-      @save="handleSaveStickConfig"
-      @close="configuringStickId = null"
-    />
-
-    <!-- Unified Directional D-Pad Configuration Modal -->
-    <DpadConfigModal
-      v-if="isDpadConfigModalOpen"
-      :buttons="activeProfile.buttons"
-      @save="handleSaveDpadConfig"
-      @close="isDpadConfigModalOpen = false"
-    />
-
-    <!-- Game Profiles & Database Library Modal -->
-    <GameLibraryModal
-      :is-open="isGameLibraryModalOpen"
-      :profiles="profiles"
-      :active-slot="activeSlot"
-      @close="isGameLibraryModalOpen = false"
-      @select-profile="handleSelectProfile"
-      @add-game="handleAddGameFromDatabase"
-      @add-custom-game="handleAddCustomGame"
-      @remove-profile="handleRemoveProfile"
-    />
-
-    <!-- Appearance & Background Settings Modal -->
-    <AppearanceSettingsModal
-      :is-open="isAppearanceModalOpen"
-      @close="isAppearanceModalOpen = false"
-    />
-
-    <!-- Blank / BOOTSEL Pico Flasher Modal -->
+    <!-- Blank / BOOTSEL Pico Flasher Modal (System Recovery Prompt) -->
     <PicoFlasherModal
       :is-open="isPicoFlasherModalOpen"
       :device="picoBootloaderDevice"
@@ -397,23 +554,132 @@ const handleSaveStickConfig = (config: StickConfig) => {
   height: 100%;
 }
 
-/* Two-column split main workspace matching Gemini mockup */
+/* Two-column split main workspace & stage overlay container */
 .main-split-stage {
   position: relative;
   flex: 1;
-  display: grid;
-  grid-template-columns: 1.12fr 1fr;
-  gap: 20px;
   padding: 8px 28px 24px 28px;
   min-height: 0;
   overflow: hidden;
 }
 
+.split-workspace {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 20px;
+  min-height: 0;
+}
+
 .left-pane,
 .right-pane {
+  position: relative;
   height: 100%;
   min-height: 0;
+  /* Keep outer pane free of filter/opacity/will-change so child glass cards keep live backdrop blur */
+  transition: transform 0.64s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.split-workspace.is-parted .left-pane {
+  transform: translateX(calc(-100% - 80px));
+  transition: transform 0.62s cubic-bezier(0.32, 0.72, 0, 1);
+  pointer-events: none;
+}
+
+.split-workspace.is-parted .right-pane {
+  transform: translateX(calc(100% + 80px));
+  transition: transform 0.62s cubic-bezier(0.32, 0.72, 0, 1);
+  pointer-events: none;
+}
+
+.split-workspace.is-returning .left-pane,
+.split-workspace.is-returning .right-pane {
+  transition: transform 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.20s;
+}
+
+/* Outgoing card blurs only right at the end as it leaves frame; incoming contents stay crisp */
+.split-workspace.is-parted :deep(.ps5-showcase-panel > *),
+.split-workspace.is-parted :deep(.mapping-table-card > *),
+.split-workspace.is-parted :deep(.inspector-card > *) {
+  animation: cardContentBlurOut 0.62s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Right Pane Forward/Back Spatial Slide */
+.right-pane {
   overflow: hidden;
+  border-radius: 24px;
+}
+
+.pane-forward-enter-active,
+.pane-back-enter-active {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pane-forward-leave-active,
+.pane-back-leave-active {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.48s cubic-bezier(0.32, 0.72, 0, 1);
+  pointer-events: none;
+}
+
+.pane-forward-enter-from,
+.pane-forward-leave-to,
+.pane-back-enter-from,
+.pane-back-leave-to {
+  transform: translateX(calc(100% + 40px));
+}
+
+.right-pane :deep(.pane-forward-leave-active > *),
+.right-pane :deep(.pane-back-leave-active > *) {
+  animation: cardContentBlurOut 0.48s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Stage Overlay Drop-Down (Library / Bluetooth / Style) */
+.stage-overlay-wrap {
+  position: absolute;
+  inset: 8px 28px 24px 28px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  z-index: 20;
+}
+
+.stage-drop-enter-active {
+  transition: transform 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.20s;
+}
+
+.stage-drop-leave-active {
+  transition: transform 0.62s cubic-bezier(0.32, 0.72, 0, 1);
+  pointer-events: none;
+}
+
+.stage-drop-enter-from,
+.stage-drop-leave-to {
+  transform: translateY(calc(-100% - 64px));
+}
+
+.stage-drop-leave-active :deep(.stage-panel-card > *) {
+  animation: cardContentBlurOut 0.62s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Blur outgoing contents only at the very end so glass backdrop & incoming cards stay sharp */
+@keyframes cardContentBlurOut {
+  0%, 72% {
+    filter: blur(0px);
+    opacity: 1;
+  }
+  100% {
+    filter: blur(9px);
+    opacity: 0.35;
+  }
 }
 
 /* Port Flyout Drawer */

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue';
-import type { ControllerControlId, ButtonBinding, StickConfig } from '../types/keymap';
+import type { ControllerControlId, ButtonBinding, StickConfig, TrackpadConfig, LightbarConfig } from '../types/keymap';
+import { formatButtonBindingSummary } from '../types/keymap';
 import type { PlatformLegendMode } from '../types/controllers';
 import CosmicIcon from './CosmicIcon.vue';
 import ControllerButtonIcon from './ControllerButtonIcon.vue';
@@ -20,7 +21,11 @@ const props = withDefaults(
     buttons: Record<string, ButtonBinding>;
     leftStick: StickConfig;
     rightStick: StickConfig;
+    trackpadConfig?: TrackpadConfig;
+    lightbarConfig?: LightbarConfig;
+    themeAccent?: string;
     platformMode?: PlatformLegendMode;
+    isResetting?: boolean;
   }>(),
   {
     platformMode: 'playstation',
@@ -33,6 +38,8 @@ const emit = defineEmits<{
   (e: 'clear-binding', id: ControllerControlId): void;
   (e: 'configure-stick', id: 'left_stick' | 'right_stick'): void;
   (e: 'configure-dpad'): void;
+  (e: 'configure-trackpad'): void;
+  (e: 'reset-default'): void;
 }>();
 
 const searchQuery = ref('');
@@ -155,12 +162,20 @@ const tableItems = computed<MappingRowItem[]>(() => {
   );
 
   if (props.platformMode === 'playstation') {
-    items.push({
-      id: 'touchpad',
-      name: 'Touchpad',
-      category: 'System',
-      description: 'Touchpad Click / Surface',
-    });
+    items.push(
+      {
+        id: 'touchpad',
+        name: 'Touchpad',
+        category: 'System',
+        description: 'Touchpad Click / Surface',
+      },
+      {
+        id: 'lightbar',
+        name: 'PS5 Lightbar',
+        category: 'System',
+        description: 'DualSense LED Bar Color',
+      }
+    );
   }
 
   return items;
@@ -233,22 +248,55 @@ const getMappingDisplay = (item: MappingRowItem): string => {
     return 'Unmapped';
   }
 
+  if (item.id === 'touchpad') {
+    if (props.trackpadConfig && !props.trackpadConfig.enabled) {
+      return 'Disabled';
+    }
+    const sens = props.trackpadConfig?.sensitivity ?? 1.25;
+    return `Pointer (${sens.toFixed(1)}x)`;
+  }
+
+  if (item.id === 'lightbar') {
+    const lb = props.lightbarConfig;
+    if (!lb || lb.matchTheme) return 'Match Theme';
+    const hex = (lb.color || '#7dd3fc').toLowerCase();
+    if (hex === '#000000') return 'Off';
+    const names: Record<string, string> = {
+      '#7dd3fc': 'Ice Blue',
+      '#0070d1': 'PlayStation',
+      '#06b6d4': 'Cyan',
+      '#a855f7': 'Violet',
+      '#f472b6': 'Blossom Pink',
+      '#10b981': 'Emerald',
+      '#f59e0b': 'Amber',
+      '#f43f5e': 'Crimson',
+      '#ffffff': 'White',
+    };
+    return names[hex] || hex.toUpperCase();
+  }
+
   const b = props.buttons[item.id];
-  if (!b || b.type === 'none') return 'Unmapped';
-  if (b.type === 'key') {
-    return (b.code || 'Unmapped').replace(/^KEY_/, '').replace(/_/g, ' ');
-  }
-  if (b.type === 'consumer_control') {
-    return (b.code || 'Media').replace(/^MEDIA_/, '').replace(/_/g, ' ');
-  }
-  if (b.type === 'gyro_aim') return 'Gyro Aim';
-  if (b.type === 'mouse_button') return b.code || 'Mouse Click';
-  if (b.type === 'mouse_scroll') return (b.delta || 0) > 0 ? 'Scroll Up' : 'Scroll Down';
-  return 'Unmapped';
+  return formatButtonBindingSummary(b);
 };
 
+const lightbarDisplayHex = computed(() => {
+  if (!props.lightbarConfig || props.lightbarConfig.matchTheme) {
+    return props.themeAccent || '#7dd3fc';
+  }
+  return props.lightbarConfig.color || '#7dd3fc';
+});
+
 const isMapped = (item: MappingRowItem): boolean => {
-  if (item.isStick) return true;
+  if (item.isStick) {
+    const s = item.id === 'left_stick' ? props.leftStick : props.rightStick;
+    return s.mode !== 'none';
+  }
+  if (item.id === 'touchpad') return props.trackpadConfig ? props.trackpadConfig.enabled : true;
+  if (item.id === 'lightbar') {
+    return props.lightbarConfig
+      ? props.lightbarConfig.matchTheme || props.lightbarConfig.color.toLowerCase() !== '#000000'
+      : true;
+  }
   if (item.isDpadUnified) {
     return Boolean(
       (props.buttons['dpad_up'] && props.buttons['dpad_up'].type !== 'none') ||
@@ -258,7 +306,17 @@ const isMapped = (item: MappingRowItem): boolean => {
     );
   }
   const b = props.buttons[item.id];
-  return Boolean(b && b.type !== 'none');
+  return Boolean(
+    b &&
+    (b.type !== 'none' ||
+      b.activator === 'fn_modifier' ||
+      (b.shift_binding && b.shift_binding.type !== 'none'))
+  );
+};
+
+const hasShiftLayer = (id: ControllerControlId): boolean => {
+  const b = props.buttons[id];
+  return Boolean(b && b.activator !== 'fn_modifier' && b.shift_binding && b.shift_binding.type !== 'none');
 };
 </script>
 
@@ -283,11 +341,23 @@ const isMapped = (item: MappingRowItem): boolean => {
         </button>
       </div>
 
-      <span class="count-tag">{{ filteredItems.length }} Controls</span>
+      <div class="header-right-pills">
+        <button
+          type="button"
+          class="reset-default-btn"
+          :disabled="isResetting"
+          title="Reset this game's controls to its default mapping"
+          @click="emit('reset-default')"
+        >
+          <CosmicIcon name="refresh" size="11" :class="{ spin: isResetting }" />
+          <span>{{ isResetting ? 'Resetting...' : 'Reset' }}</span>
+        </button>
+        <span class="count-tag">{{ filteredItems.length }} Controls</span>
+      </div>
     </div>
 
     <!-- Scrollable Floating Pill Rows matching the Sky Glass mockup -->
-    <div class="table-body custom-scroll">
+    <TransitionGroup name="apple-list" tag="div" class="table-body custom-scroll">
       <div
         v-for="item in filteredItems"
         :key="item.id"
@@ -317,8 +387,18 @@ const isMapped = (item: MappingRowItem): boolean => {
               unmapped: !isMapped(item),
               stick: item.isStick,
             }"
+            :title="getMappingDisplay(item)"
           >
+            <span
+              v-if="item.id === 'lightbar'"
+              class="lightbar-capsule-dot"
+              :style="{
+                backgroundColor: lightbarDisplayHex,
+                boxShadow: lightbarDisplayHex.toLowerCase() === '#000000' ? 'none' : `0 0 8px ${lightbarDisplayHex}`,
+              }"
+            ></span>
             <span class="key-text">{{ getMappingDisplay(item) }}</span>
+            <span v-if="!item.isStick && !item.isDpadUnified && item.id !== 'touchpad' && item.id !== 'lightbar' && hasShiftLayer(item.id)" class="fn-layer-dot" title="Has Fn Layer 2 binding">Fn</span>
           </div>
         </div>
 
@@ -346,6 +426,28 @@ const isMapped = (item: MappingRowItem): boolean => {
             </button>
           </template>
 
+          <template v-else-if="item.id === 'touchpad'">
+            <button
+              class="action-btn config-btn"
+              title="Configure Touchpad"
+              @click="emit('configure-trackpad')"
+            >
+              <CosmicIcon name="sliders" size="12" />
+              <span>Config</span>
+            </button>
+          </template>
+
+          <template v-else-if="item.id === 'lightbar'">
+            <button
+              class="action-btn config-btn"
+              title="Configure PS5 Lightbar Color"
+              @click="emit('rebind', 'lightbar')"
+            >
+              <CosmicIcon name="brush" size="12" />
+              <span>Color</span>
+            </button>
+          </template>
+
           <template v-else>
             <button
               class="action-btn map-btn"
@@ -355,19 +457,19 @@ const isMapped = (item: MappingRowItem): boolean => {
               <CosmicIcon name="edit" size="12" />
               <span>Map Key</span>
             </button>
-
-            <button
-              v-if="isMapped(item)"
-              class="clear-icon-btn"
-              title="Clear binding"
-              @click="emit('clear-binding', item.id)"
-            >
-              <CosmicIcon name="x" size="11" />
-            </button>
           </template>
+
+          <button
+            class="clear-icon-btn"
+            :disabled="!isMapped(item)"
+            :title="isMapped(item) ? 'Clear binding' : 'Already unmapped'"
+            @click="emit('clear-binding', item.id)"
+          >
+            <CosmicIcon name="x" size="11" />
+          </button>
         </div>
       </div>
-    </div>
+    </TransitionGroup>
   </div>
 </template>
 
@@ -388,7 +490,7 @@ const isMapped = (item: MappingRowItem): boolean => {
   -webkit-backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(190%);
   border: 1px solid var(--glass-border);
   box-shadow: none;
-  padding: 16px 18px;
+  padding: 16px 4px 10px 4px;
   overflow: hidden;
 }
 
@@ -397,8 +499,8 @@ const isMapped = (item: MappingRowItem): boolean => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 12px;
-  padding: 0 6px 10px 6px;
+  margin-bottom: 4px;
+  padding: 0 20px 10px 20px;
   border-bottom: 1px solid var(--glass-border-subtle);
 }
 
@@ -448,16 +550,59 @@ const isMapped = (item: MappingRowItem): boolean => {
   color: var(--text-primary);
 }
 
+.header-right-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reset-default-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 9999px;
+  background: var(--glass-surface-pill);
+  border: 1px solid var(--glass-border-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reset-default-btn:hover:not(:disabled) {
+  background: var(--selected-surface);
+  border-color: var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
+  box-shadow: var(--selected-shadow);
+}
+
+.reset-default-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.spin {
+  animation: spinIcon 0.9s linear infinite;
+}
+
+@keyframes spinIcon {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .count-tag {
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   padding: 4px 10px;
   border-radius: 9999px;
   background: var(--glass-surface-pill);
   border: 1px solid var(--glass-border-subtle);
-  color: var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
 }
 
 .table-body {
@@ -466,7 +611,7 @@ const isMapped = (item: MappingRowItem): boolean => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 4px 6px 12px 4px;
+  padding: 14px 16px 18px 16px;
 }
 
 /* Floating Pill Row (Matching Sky Glass Mockup) */
@@ -498,9 +643,9 @@ const isMapped = (item: MappingRowItem): boolean => {
 }
 
 .floating-row.is-selected {
-  background: var(--glass-surface-active);
-  border-color: var(--accent-custom);
-  box-shadow: 0 0 20px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.35);
+  background: var(--selected-surface);
+  border: 1.5px solid var(--accent-custom);
+  box-shadow: var(--selected-shadow);
   transform: translateY(-1px);
 }
 
@@ -515,14 +660,14 @@ const isMapped = (item: MappingRowItem): boolean => {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: #000000;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.88), rgba(30, 41, 59, 0.94));
   border: 1px solid rgba(255, 255, 255, 0.25);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
 .meta-texts {
@@ -540,13 +685,14 @@ const isMapped = (item: MappingRowItem): boolean => {
 /* Center Key Mapping Capsule */
 .cell-mapping {
   flex: 1;
+  min-width: 0;
   display: flex;
   justify-content: center;
-  padding: 0 12px;
+  padding: 0 10px;
 }
 
 .key-capsule {
-  padding: 4px 14px;
+  padding: 4px 12px;
   border-radius: 9999px;
   background: var(--glass-surface-pill);
   border: 1px solid var(--glass-border);
@@ -554,16 +700,30 @@ const isMapped = (item: MappingRowItem): boolean => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 90px;
+  gap: 6px;
+  min-width: 84px;
+  max-width: 100%;
+  overflow: hidden;
   transition: all 0.2s ease;
+}
+
+.lightbar-capsule-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  flex-shrink: 0;
 }
 
 .key-text {
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--accent-custom);
-  letter-spacing: 0.02em;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-text, var(--accent-custom));
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .key-capsule.unmapped {
@@ -574,6 +734,19 @@ const isMapped = (item: MappingRowItem): boolean => {
 .key-capsule.unmapped .key-text {
   color: var(--text-muted);
   font-weight: 400;
+}
+
+.fn-layer-dot {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  background: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.22);
+  border: 1px solid rgba(var(--accent-custom-rgb, 125, 211, 252), 0.5);
+  color: var(--accent-text, var(--accent-custom));
+  flex-shrink: 0;
 }
 
 /* Right Actions */
@@ -600,11 +773,11 @@ const isMapped = (item: MappingRowItem): boolean => {
 }
 
 .action-btn:hover {
-  background: var(--glass-surface-elevated);
+  background: var(--selected-surface);
   border-color: var(--accent-custom);
-  color: var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.25);
+  box-shadow: var(--selected-shadow);
 }
 
 .clear-icon-btn {
@@ -621,8 +794,13 @@ const isMapped = (item: MappingRowItem): boolean => {
   transition: all 0.2s ease;
 }
 
-.clear-icon-btn:hover {
+.clear-icon-btn:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.12);
   color: #ef4444;
+}
+
+.clear-icon-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
 }
 </style>

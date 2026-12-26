@@ -1,17 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { watch, onUnmounted } from 'vue';
 import type { SerialPortEntry, Profile } from '../types/keymap';
 import type { PlatformLegendMode } from '../types/controllers';
-import CosmicIcon, { type IconName } from './CosmicIcon.vue';
-
-interface BluetoothGamepad {
-  mac: string;
-  name: string;
-  type: PlatformLegendMode;
-  icon: IconName;
-  connected: boolean;
-  saved: boolean;
-}
+import type { BluetoothDeviceInfo } from '../composables/useSerial';
+import CosmicIcon from './CosmicIcon.vue';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -19,6 +11,10 @@ const props = defineProps<{
   selectedPort?: string;
   isConnected: boolean;
   activeProfile?: Profile;
+  bluetoothDevices?: BluetoothDeviceInfo[];
+  isScanningBt?: boolean;
+  pairingMac?: string | null;
+  debugLogs?: string[];
 }>();
 
 const emit = defineEmits<{
@@ -28,71 +24,97 @@ const emit = defineEmits<{
   (e: 'refresh-ports'): void;
   (e: 'sync-profile'): void;
   (e: 'select-controller', type: PlatformLegendMode): void;
+  (e: 'start-bt-scan'): void;
+  (e: 'stop-bt-scan'): void;
+  (e: 'refresh-bt-devices'): void;
+  (e: 'pair-bt', device: BluetoothDeviceInfo): void;
+  (e: 'disconnect-bt'): void;
 }>();
 
-const isScanning = ref(false);
+let btPollTimer: ReturnType<typeof setInterval> | null = null;
 
-const devices = ref<BluetoothGamepad[]>([
-  {
-    mac: 'A4:53:04:88:1A:92',
-    name: 'DualSense Wireless Controller',
-    type: 'playstation',
-    icon: 'playstation',
-    connected: true,
-    saved: true,
+const stopPolling = () => {
+  if (btPollTimer) {
+    clearInterval(btPollTimer);
+    btPollTimer = null;
+  }
+};
+
+const startPolling = () => {
+  stopPolling();
+  if (!props.isConnected) return;
+  emit('start-bt-scan');
+  btPollTimer = setInterval(() => {
+    if (props.isOpen && props.isConnected) {
+      emit('refresh-bt-devices');
+    }
+  }, 2000);
+};
+
+watch(
+  () => props.isOpen,
+  (open) => {
+    if (open) {
+      emit('refresh-ports');
+      if (props.isConnected) {
+        startPolling();
+      }
+    } else {
+      stopPolling();
+      emit('stop-bt-scan');
+    }
   },
-  {
-    mac: '48:2C:A0:F3:99:C1',
-    name: 'Xbox Wireless Controller',
-    type: 'xbox',
-    icon: 'xbox',
-    connected: false,
-    saved: true,
-  },
-  {
-    mac: '00:90:E1:55:72:0B',
-    name: 'Nintendo Switch Pro Controller',
-    type: 'nintendo',
-    icon: 'nintendo',
-    connected: false,
-    saved: false,
-  },
-]);
+  { immediate: true }
+);
+
+watch(
+  () => props.isConnected,
+  (connected) => {
+    if (props.isOpen && connected) {
+      startPolling();
+    } else if (!connected) {
+      stopPolling();
+    }
+  }
+);
+
+onUnmounted(() => {
+  stopPolling();
+  emit('stop-bt-scan');
+});
 
 const handleScan = () => {
-  if (isScanning.value) return;
-  isScanning.value = true;
-  emit('refresh-ports');
-  setTimeout(() => {
-    isScanning.value = false;
-  }, 1800);
+  if (!props.isConnected) return;
+  emit('start-bt-scan');
+  emit('refresh-bt-devices');
 };
 
-const handleConnectGamepad = (device: BluetoothGamepad) => {
-  // Disconnect others in single-device mode
-  devices.value.forEach((d) => {
-    if (d.mac !== device.mac) d.connected = false;
-  });
-  device.connected = true;
-  device.saved = true; // Auto-saved to dongle
-
-  // If dongle isn't connected yet, attempt to connect to available port
-  if (!props.isConnected && props.ports && props.ports.length > 0) {
-    emit('connect', props.ports[0].name);
+const deviceIconName = (device: BluetoothDeviceInfo) => {
+  if (device.controller_type === 'playstation' || device.controller_type === 'xbox' || device.controller_type === 'nintendo') {
+    return device.controller_type;
   }
-
-  // Auto-switch platform mode in main app UI
-  emit('select-controller', device.type);
-  emit('sync-profile');
+  if (device.controller_type === 'eightbitdo') {
+    return 'gamepad';
+  }
+  return 'chip';
 };
 
-const handleDisconnectGamepad = (device: BluetoothGamepad) => {
-  device.connected = false;
+const handlePairOrDisconnect = (device: BluetoothDeviceInfo) => {
+  if (!props.isConnected) return;
+  if (device.connected) {
+    emit('disconnect-bt');
+    return;
+  }
+  emit('pair-bt', device);
+  if (device.controller_type !== 'unknown') {
+    emit('select-controller', device.controller_type);
+  }
 };
 
 const handleConnectDongle = () => {
   if (props.ports && props.ports.length > 0) {
-    emit('connect', props.ports[0].name);
+    const preferred = props.ports.find((p) => p.is_pico) || props.ports.find((p) => p.is_esp32) || props.ports[0];
+    emit('connect', preferred.name);
   } else {
     emit('refresh-ports');
   }
@@ -100,9 +122,8 @@ const handleConnectDongle = () => {
 </script>
 
 <template>
-  <div v-if="isOpen" class="modal-backdrop" @click="emit('close')">
-    <div class="modal-card" @click.stop>
-      <!-- Modal Header -->
+  <div class="stage-panel-card glass-panel">
+    <!-- Stage Panel Header -->
       <header class="modal-header">
         <div class="modal-title-group">
           <div class="title-glyph">
@@ -156,28 +177,36 @@ const handleConnectDongle = () => {
         <!-- Bluetooth Gamepads List -->
         <section class="gamepads-section">
           <div class="section-header">
-            <h4 class="section-title">Gamepads</h4>
+            <h4 class="section-title">Pico Bluetooth Scan</h4>
             <button
               class="glass-btn scan-btn"
-              :class="{ scanning: isScanning }"
-              :disabled="isScanning"
+              :class="{ scanning: isScanningBt }"
+              :disabled="!isConnected"
               @click="handleScan"
             >
-              <CosmicIcon name="refresh" size="12" :class="{ spin: isScanning }" />
-              <span>{{ isScanning ? 'Scanning...' : 'Scan' }}</span>
+              <CosmicIcon name="refresh" size="12" :class="{ spin: isScanningBt }" />
+              <span>{{ isScanningBt ? 'Scanning...' : 'Rescan' }}</span>
             </button>
           </div>
 
-          <div class="device-list">
+          <div v-if="!isConnected" class="empty-bt-state">
+            <p>Connect your Pico W dongle first to scan for nearby Bluetooth devices using the dongle's radio.</p>
+          </div>
+
+          <div v-else-if="!bluetoothDevices || bluetoothDevices.length === 0" class="empty-bt-state">
+            <p>Scanning with Pico radio... Put your controller into Bluetooth pairing mode and it will appear here.</p>
+          </div>
+
+          <div v-else class="device-list custom-scroll">
             <div
-              v-for="device in devices"
+              v-for="device in bluetoothDevices"
               :key="device.mac"
               class="device-card"
               :class="{ 'is-connected': device.connected }"
             >
               <div class="device-info">
                 <div class="device-icon-badge">
-                  <CosmicIcon :name="device.icon" size="18" />
+                  <CosmicIcon :name="deviceIconName(device)" size="18" />
                 </div>
                 <div class="device-meta">
                   <div class="device-name-row">
@@ -186,35 +215,45 @@ const handleConnectDongle = () => {
                       v-if="device.connected"
                       class="status-badge connected"
                     >
-                      Connected • Saved to Dongle
+                      Connected
                     </span>
                     <span
-                      v-else-if="device.saved"
+                      v-else-if="device.paired"
                       class="status-badge saved"
                     >
-                      Saved to Dongle
+                      Paired
                     </span>
                   </div>
-                  <span class="device-mac">{{ device.mac }}</span>
+                  <span class="device-mac">
+                    {{ device.mac }} • {{ device.is_ble ? 'BLE' : 'Classic' }}{{ typeof device.rssi === 'number' ? ` • ${device.rssi} dBm` : '' }}
+                  </span>
                 </div>
               </div>
 
               <div class="device-actions">
                 <button
-                  v-if="device.connected"
-                  class="glass-btn disconnect-btn"
-                  @click="handleDisconnectGamepad(device)"
-                >
-                  Disconnect
-                </button>
-                <button
-                  v-else
                   class="glass-btn-primary connect-btn"
-                  @click="handleConnectGamepad(device)"
+                  :disabled="pairingMac === device.mac"
+                  @click="handlePairOrDisconnect(device)"
                 >
-                  Connect
+                  {{ device.connected ? 'Disconnect' : pairingMac === device.mac ? 'Pairing...' : 'Pair' }}
                 </button>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Debug Log Section -->
+        <section class="debug-log-section">
+          <div class="section-header">
+            <h4 class="section-title">Debug Log</h4>
+          </div>
+          <div class="debug-log-box custom-scroll">
+            <div v-if="!debugLogs || debugLogs.length === 0" class="debug-log-empty">
+              Waiting for serial events...
+            </div>
+            <div v-for="(entry, idx) in debugLogs" :key="idx" class="debug-log-line">
+              {{ entry }}
             </div>
           </div>
         </section>
@@ -226,35 +265,19 @@ const handleConnectDongle = () => {
           Done
         </button>
       </footer>
-    </div>
   </div>
 </template>
 
 <style scoped>
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  background: rgba(3, 7, 18, 0.45);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
-}
-
-.modal-card {
+.stage-panel-card {
   width: 100%;
-  max-width: 560px;
-  max-height: 85vh;
+  max-width: 780px;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border-radius: 24px;
-  background-color: var(--glass-surface-elevated);
+  background-color: var(--glass-surface);
   background-image: linear-gradient(
     135deg,
     rgba(var(--accent-custom-rgb, 125, 211, 252), calc(var(--glass-tint-val, 0.14) * 0.45)) 0%,
@@ -263,7 +286,7 @@ const handleConnectDongle = () => {
   backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(190%);
   -webkit-backdrop-filter: blur(var(--glass-blur-val, 28px)) saturate(190%);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-glass-elevated);
+  box-shadow: var(--shadow-glass);
 }
 
 .modal-header {
@@ -283,13 +306,15 @@ const handleConnectDongle = () => {
 .title-glyph {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  flex-shrink: 0;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent-custom);
-  color: var(--text-on-accent);
-  box-shadow: 0 4px 14px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.4);
+  background: var(--selected-surface);
+  border: 1.5px solid var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
+  box-shadow: var(--selected-shadow);
 }
 
 .modal-title {
@@ -318,6 +343,7 @@ const handleConnectDongle = () => {
 
 .modal-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 20px 24px;
   display: flex;
@@ -413,11 +439,11 @@ const handleConnectDongle = () => {
 
 .scan-btn {
   font-size: 11.5px;
-  padding: 5px 12px;
+  padding: 6px 14px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 10px;
+  border-radius: 9999px;
 }
 
 .spin {
@@ -434,9 +460,45 @@ const handleConnectDongle = () => {
 }
 
 .device-list {
+  display: block;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.empty-bt-state {
+  padding: 18px 14px;
+  border-radius: 14px;
+  background: var(--glass-surface-pill);
+  border: 1px solid var(--glass-border-subtle);
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.debug-log-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.debug-log-box {
+  max-height: 110px;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--input-bg);
+  border: 1px solid var(--glass-border-subtle);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.debug-log-line {
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 
 .device-card {
@@ -444,16 +506,23 @@ const handleConnectDongle = () => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
-  border-radius: 16px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+  border-radius: 9999px;
   background: var(--glass-surface-pill);
   border: 1px solid var(--glass-border-subtle);
   transition: all 0.2s ease;
 }
 
+.device-card:last-child {
+  margin-bottom: 0;
+}
+
 .device-card.is-connected {
-  border-color: rgba(var(--accent-custom-rgb, 125, 211, 252), 0.4);
-  background: var(--glass-surface-elevated);
+  border: 1.5px solid var(--accent-custom);
+  background: var(--selected-surface);
+  box-shadow: var(--selected-shadow);
 }
 
 .device-info {
@@ -466,7 +535,7 @@ const handleConnectDongle = () => {
 .device-icon-badge {
   width: 36px;
   height: 36px;
-  border-radius: 12px;
+  border-radius: 50%;
   background: #000000;
   border: 1px solid rgba(255, 255, 255, 0.15);
   display: flex;
@@ -502,8 +571,8 @@ const handleConnectDongle = () => {
 .status-badge {
   font-size: 10px;
   font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 8px;
+  padding: 2px 9px;
+  border-radius: 9999px;
 }
 
 .status-badge.connected {
@@ -532,7 +601,7 @@ const handleConnectDongle = () => {
 .disconnect-btn {
   font-size: 12px;
   padding: 6px 14px;
-  border-radius: 10px;
+  border-radius: 9999px;
 }
 
 .disconnect-btn {
@@ -551,6 +620,6 @@ const handleConnectDongle = () => {
   padding: 8px 24px;
   font-size: 13px;
   font-weight: 600;
-  border-radius: 12px;
+  border-radius: 9999px;
 }
 </style>

@@ -27,8 +27,8 @@ withDefaults(
     >
       <defs>
         <linearGradient id="tech-accent-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#38bdf8" />
-          <stop offset="100%" stop-color="#0284c7" />
+          <stop offset="0%" stop-color="var(--accent-custom, #38bdf8)" />
+          <stop offset="100%" stop-color="var(--accent-skew-1, #0284c7)" />
         </linearGradient>
 
         <linearGradient id="tech-surface-grad" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -85,8 +85,8 @@ withDefaults(
     >
       <defs>
         <linearGradient id="glyph-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#38bdf8" />
-          <stop offset="100%" stop-color="#0284c7" />
+          <stop offset="0%" stop-color="var(--accent-custom, #38bdf8)" />
+          <stop offset="100%" stop-color="var(--accent-skew-1, #0284c7)" />
         </linearGradient>
         <filter id="glyph-depth" x="-20%" y="-20%" width="140%" height="140%">
           <feDropShadow dx="0" dy="1.2" stdDeviation="1.5" flood-color="rgba(0, 0, 0, 0.4)" />
@@ -123,8 +123,8 @@ withDefaults(
     >
       <defs>
         <linearGradient id="stk-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#38bdf8" />
-          <stop offset="100%" stop-color="#0284c7" />
+          <stop offset="0%" stop-color="var(--accent-custom, #38bdf8)" />
+          <stop offset="100%" stop-color="var(--accent-skew-1, #0284c7)" />
         </linearGradient>
         <linearGradient id="stk-surf" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="#182235" />
@@ -197,8 +197,8 @@ withDefaults(
     >
       <defs>
         <linearGradient id="full-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#38bdf8" />
-          <stop offset="100%" stop-color="#0284c7" />
+          <stop offset="0%" stop-color="var(--accent-custom, #38bdf8)" />
+          <stop offset="100%" stop-color="var(--accent-skew-1, #0284c7)" />
         </linearGradient>
         <linearGradient id="full-surf" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="#182235" />

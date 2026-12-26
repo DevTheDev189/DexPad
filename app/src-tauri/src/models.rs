@@ -47,11 +47,25 @@ pub struct SticksConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubBinding {
+    #[serde(rename = "type")]
+    pub binding_type: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub codes: Option<Vec<String>>,
+    #[serde(default)]
+    pub delta: Option<i8>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ButtonBinding {
     #[serde(rename = "type")]
     pub binding_type: String, // "key" | "mouse_button" | "mouse_scroll" | "consumer_control" | "gyro_aim" | "none"
     #[serde(default)]
     pub code: Option<String>,
+    #[serde(default)]
+    pub codes: Option<Vec<String>>,
     #[serde(default)]
     pub delta: Option<i8>,
     #[serde(default)]
@@ -62,6 +76,34 @@ pub struct ButtonBinding {
     pub gyro_axis: Option<String>,
     #[serde(default)]
     pub gyro_sensitivity: Option<f32>,
+    #[serde(default)]
+    pub activator: Option<String>,
+    #[serde(default)]
+    pub hold_ms: Option<u16>,
+    #[serde(default)]
+    pub hold_binding: Option<SubBinding>,
+    #[serde(default)]
+    pub shift_binding: Option<SubBinding>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackpadConfig {
+    pub enabled: bool,
+    pub sensitivity: f32,
+    pub click_action: String,
+    #[serde(default)]
+    pub click_code: Option<String>,
+    pub tap_to_click: bool,
+    pub two_finger_scroll: bool,
+    pub scroll_speed: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LightbarRgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,6 +111,10 @@ pub struct Profile {
     pub slot: u8,
     pub name: String,
     pub sticks: SticksConfig,
+    #[serde(default)]
+    pub trackpad: Option<TrackpadConfig>,
+    #[serde(default)]
+    pub lightbar: Option<LightbarRgb>,
     pub buttons: HashMap<String, ButtonBinding>,
 }
 
@@ -112,6 +158,10 @@ pub enum OutgoingCommand {
         slot: u8,
         name: String,
         sticks: SticksConfig,
+        #[serde(default)]
+        trackpad: Option<TrackpadConfig>,
+        #[serde(default)]
+        lightbar: Option<LightbarRgb>,
         buttons: HashMap<String, ButtonBinding>,
     },
     #[serde(rename = "STREAM_INPUTS")]

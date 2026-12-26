@@ -1,17 +1,36 @@
-use crate::models::{ButtonBinding, OutgoingCommand, SerialPortEntry, SticksConfig};
+use crate::models::{ButtonBinding, LightbarRgb, OutgoingCommand, SerialPortEntry, SticksConfig, TrackpadConfig};
 use serialport::{SerialPort, SerialPortType};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::fs::OpenOptions;
+use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
+
+fn debug_log(msg: &str) {
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let line = format!("[{}] {}", ms, msg);
+    eprintln!("{}", line);
+    if let Ok(mut f) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(r"c:\Users\dwinslow\Documents\Dexter_Controller_Project\scratch\dexpad_debug.log")
+    {
+        let _ = writeln!(f, "{}", line);
+    }
+}
 
 pub struct SerialManager {
     port_name: Option<String>,
     writer: Option<Arc<Mutex<Box<dyn SerialPort>>>>,
     is_connected: Arc<AtomicBool>,
+    pub latest_bt_devices: Arc<Mutex<Option<serde_json::Value>>>,
+    pub latest_bt_status: Arc<Mutex<Option<serde_json::Value>>>,
 }
 
 impl SerialManager {
@@ -20,6 +39,8 @@ impl SerialManager {
             port_name: None,
             writer: None,
             is_connected: Arc::new(AtomicBool::new(false)),
+            latest_bt_devices: Arc::new(Mutex::new(None)),
+            latest_bt_status: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -35,6 +56,12 @@ impl SerialManager {
         self.is_connected.store(false, Ordering::SeqCst);
         self.writer = None;
         self.port_name = None;
+        if let Ok(mut g) = self.latest_bt_devices.lock() {
+            *g = None;
+        }
+        if let Ok(mut g) = self.latest_bt_status.lock() {
+            *g = None;
+        }
     }
 
     pub fn connect(
@@ -45,11 +72,20 @@ impl SerialManager {
     ) -> Result<(), String> {
         // Disconnect if previously connected
         self.disconnect();
+        debug_log(&format!("connect() opening {} at {} baud", port_name, baud_rate));
 
-        let port = serialport::new(&port_name, baud_rate)
-            .timeout(Duration::from_millis(100))
+        let mut port = serialport::new(&port_name, baud_rate)
+            .timeout(Duration::from_millis(25))
             .open()
-            .map_err(|e| format!("Failed to open serial port {}: {}", port_name, e))?;
+            .map_err(|e| {
+                let err = format!("Failed to open serial port {}: {}", port_name, e);
+                debug_log(&err);
+                err
+            })?;
+
+        // Assert DTR/RTS so TinyUSB CDC tud_cdc_connected() returns true on Windows/macOS
+        let _ = port.write_data_terminal_ready(true);
+        let _ = port.write_request_to_send(true);
 
         let port_reader_clone = port
             .try_clone()
@@ -66,46 +102,87 @@ impl SerialManager {
         let handle_clone = app_handle.clone();
         let conn_flag = is_connected_flag.clone();
         let port_label = port_name.clone();
+        let bt_devices_cache = self.latest_bt_devices.clone();
+        let bt_status_cache = self.latest_bt_status.clone();
 
         thread::spawn(move || {
-            let mut reader = BufReader::new(port_reader_clone);
-            let mut line = String::new();
+            let mut reader = port_reader_clone;
+            let mut tmp = [0u8; 512];
+            let mut acc: Vec<u8> = Vec::with_capacity(4096);
 
             while conn_flag.load(Ordering::SeqCst) {
-                line.clear();
-                match reader.read_line(&mut line) {
+                match reader.read(&mut tmp) {
                     Ok(bytes_read) => {
                         if bytes_read > 0 {
-                            let trimmed = line.trim();
-                            if !trimmed.is_empty() {
-                                // Emit raw message
-                                let _ = handle_clone.emit("serial-message", trimmed);
+                            acc.extend_from_slice(&tmp[..bytes_read]);
+                            while let Some(pos) = acc.iter().position(|&b| b == b'\n') {
+                                let raw_line: Vec<u8> = acc.drain(..=pos).collect();
+                                let trimmed = String::from_utf8_lossy(&raw_line).trim().to_string();
+                                if trimmed.is_empty() {
+                                    continue;
+                                }
+                                let _ = handle_clone.emit("serial-message", &trimmed);
+                                let preview: String = trimmed.chars().take(180).collect();
+                                debug_log(&format!("RX ({} bytes): {}", trimmed.len(), preview));
 
-                                // Check if JSON
-                                if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
-                                    if let Some(event) = val.get("event").and_then(|v| v.as_str()) {
-                                        if event == "INPUT" {
-                                            let _ = handle_clone.emit("serial-telemetry", &val);
-                                        } else if event == "HEARTBEAT" {
-                                            let _ = handle_clone.emit("serial-heartbeat", &val);
+                                match serde_json::from_str::<serde_json::Value>(&trimmed) {
+                                    Ok(val) => {
+                                        if let Some(event) = val.get("event").and_then(|v| v.as_str()) {
+                                            if event == "INPUT" {
+                                                let _ = handle_clone.emit("serial-telemetry", &val);
+                                            } else if event == "HEARTBEAT" {
+                                                let _ = handle_clone.emit("serial-heartbeat", &val);
+                                            } else if event == "BT_DEVICES" {
+                                                if let Ok(mut guard) = bt_devices_cache.lock() {
+                                                    *guard = Some(val.clone());
+                                                }
+                                                let cnt = val.get("devices").and_then(|d| d.as_array()).map(|a| a.len()).unwrap_or(0);
+                                                let res = handle_clone.emit("serial-bt-devices", &val);
+                                                debug_log(&format!("EMIT serial-bt-devices ({} devs) -> {:?}", cnt, res));
+                                            } else if event == "BT_STATUS" {
+                                                if let Ok(mut guard) = bt_status_cache.lock() {
+                                                    *guard = Some(val.clone());
+                                                }
+                                                let res = handle_clone.emit("serial-bt-status", &val);
+                                                debug_log(&format!("EMIT serial-bt-status -> {:?}", res));
+                                            }
+                                        } else if let Some(cmd) = val.get("cmd").and_then(|v| v.as_str()) {
+                                            if cmd == "PROFILE_DATA" {
+                                                let _ = handle_clone.emit("serial-profile-data", &val);
+                                            }
+                                        } else if let Some(_status) = val.get("status").and_then(|v| v.as_str()) {
+                                            let _ = handle_clone.emit("serial-ack", &val);
                                         }
-                                    } else if let Some(cmd) = val.get("cmd").and_then(|v| v.as_str()) {
-                                        if cmd == "PROFILE_DATA" {
-                                            let _ = handle_clone.emit("serial-profile-data", &val);
-                                        }
-                                    } else if let Some(_status) = val.get("status").and_then(|v| v.as_str()) {
-                                        let _ = handle_clone.emit("serial-ack", &val);
+                                    }
+                                    Err(e) => {
+                                        debug_log(&format!("JSON parse error: {} | line={}", e, preview));
                                     }
                                 }
                             }
                         }
                     }
                     Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut => {
-                        // Timeout is normal when no data arrives; continue polling
                         thread::sleep(Duration::from_millis(5));
+                        // Periodically verify USB CDC port still exists in OS device list
+                        // (Windows CDC often reports TimedOut instead of erroring on unplug)
+                        static TIMEOUT_TICKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                        let ticks = TIMEOUT_TICKS.fetch_add(1, Ordering::Relaxed);
+                        if ticks % 40 == 0 {
+                            let still_present = serialport::available_ports()
+                                .map(|list| list.iter().any(|p| p.port_name == port_label))
+                                .unwrap_or(true);
+                            if !still_present {
+                                debug_log(&format!("Port {} disappeared from OS; disconnecting", port_label));
+                                conn_flag.store(false, Ordering::SeqCst);
+                                let _ = handle_clone.emit(
+                                    "serial-disconnected",
+                                    format!("Dongle unplugged ({})", port_label),
+                                );
+                                break;
+                            }
+                        }
                     }
                     Err(e) => {
-                        // Real disconnection or error
                         eprintln!("Serial read error on {}: {}", port_label, e);
                         conn_flag.store(false, Ordering::SeqCst);
                         let _ = handle_clone.emit(
@@ -133,12 +210,16 @@ impl SerialManager {
             let mut writer = writer_arc
                 .lock()
                 .map_err(|e| format!("Lock poisoned: {}", e))?;
-            writer
-                .write_all(data)
-                .map_err(|e| format!("Write failed: {}", e))?;
-            writer
-                .flush()
-                .map_err(|e| format!("Flush failed: {}", e))?;
+            if let Err(e) = writer.write_all(data) {
+                self.is_connected.store(false, Ordering::SeqCst);
+                return Err(format!("Write failed: {}", e));
+            }
+            // Win32 FlushFileBuffers on USB CDC blocks/hangs when reader thread holds concurrent ReadFile
+            #[cfg(not(target_os = "windows"))]
+            if let Err(e) = writer.flush() {
+                self.is_connected.store(false, Ordering::SeqCst);
+                return Err(format!("Flush failed: {}", e));
+            }
             Ok(())
         } else {
             Err("No writer available".into())
@@ -218,6 +299,41 @@ pub fn enumerate_ports() -> Vec<SerialPortEntry> {
     result
 }
 
+fn probe_port_is_dexpad(port_name: &str) -> bool {
+    let Ok(mut port) = serialport::new(port_name, 115200)
+        .timeout(Duration::from_millis(80))
+        .open()
+    else {
+        return false;
+    };
+
+    let _ = port.write_data_terminal_ready(true);
+    let _ = port.write_request_to_send(true);
+    if port.write_all(b"{\"cmd\":\"PING\"}\n").is_err() {
+        return false;
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = port.flush();
+
+    let mut acc = Vec::with_capacity(256);
+    let mut buf = [0u8; 128];
+    for _ in 0..4 {
+        match port.read(&mut buf) {
+            Ok(n) if n > 0 => {
+                acc.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&acc);
+                if text.contains("\"status\":\"OK\"")
+                    && (text.contains("pico") || text.contains("dexpad") || text.contains("active_profile"))
+                {
+                    return true;
+                }
+            }
+            _ => thread::sleep(Duration::from_millis(45)),
+        }
+    }
+    false
+}
+
 // ----------------------------------------------------------------------------
 // Tauri Commands
 // ----------------------------------------------------------------------------
@@ -226,23 +342,82 @@ pub fn auto_connect_dongle(
     app_handle: AppHandle,
     manager_state: tauri::State<Arc<Mutex<SerialManager>>>,
 ) -> Result<Option<String>, String> {
+    let ports = enumerate_ports();
+
+    {
+        let mut manager = manager_state
+            .lock()
+            .map_err(|e| format!("Manager lock error: {}", e))?;
+
+        if manager.is_connected() {
+            if let Some(cur) = manager.current_port() {
+                if ports.iter().any(|p| p.name == cur) {
+                    return Ok(Some(cur));
+                }
+            }
+            manager.disconnect();
+        }
+
+        // 1. Prioritize known Pico 2 W / Pico W / ESP32 USB IDs
+        for p in ports.iter().filter(|p| p.is_pico || p.is_esp32) {
+            if manager.connect(app_handle.clone(), p.name.clone(), 115200).is_ok() {
+                return Ok(Some(p.name.clone()));
+            }
+        }
+    }
+
+    // 2. Release manager lock while sweeping remaining COM ports so concurrent calls never block
+    let mut probed_hit: Option<String> = None;
+    for p in ports
+        .iter()
+        .filter(|p| !p.is_pico && !p.is_esp32 && p.port_type != "PCI" && p.port_type != "Bluetooth")
+    {
+        if probe_port_is_dexpad(&p.name) {
+            probed_hit = Some(p.name.clone());
+            break;
+        }
+    }
+
+    if let Some(hit) = probed_hit {
+        let mut manager = manager_state
+            .lock()
+            .map_err(|e| format!("Manager lock error: {}", e))?;
+        if manager.connect(app_handle, hit.clone(), 115200).is_ok() {
+            return Ok(Some(hit));
+        }
+    }
+
+    Ok(None)
+}
+
+#[tauri::command]
+pub fn verify_connection(
+    app_handle: AppHandle,
+    manager_state: tauri::State<Arc<Mutex<SerialManager>>>,
+) -> Result<bool, String> {
     let mut manager = manager_state
         .lock()
         .map_err(|e| format!("Manager lock error: {}", e))?;
 
-    if manager.is_connected() {
-        return Ok(manager.current_port());
+    if !manager.is_connected() {
+        manager.disconnect();
+        return Ok(false);
     }
 
-    let ports = enumerate_ports();
-    // Prioritize Pico 2 W / Pico W, then ESP32
-    if let Some(target_port) = ports.iter().find(|p| p.is_pico).or_else(|| ports.iter().find(|p| p.is_esp32)) {
-        let name = target_port.name.clone();
-        manager.connect(app_handle, name.clone(), 115200)?;
-        return Ok(Some(name));
+    let still_present = match manager.current_port() {
+        Some(cur) => serialport::available_ports()
+            .map(|list| list.iter().any(|p| p.port_name == cur))
+            .unwrap_or(false),
+        None => false,
+    };
+
+    if !still_present {
+        manager.disconnect();
+        let _ = app_handle.emit("serial-disconnected", "Dongle unplugged".to_string());
+        return Ok(false);
     }
 
-    Ok(None)
+    Ok(true)
 }
 
 #[tauri::command]
@@ -290,6 +465,8 @@ pub fn send_profile(
     slot: u8,
     name: String,
     sticks: SticksConfig,
+    trackpad: Option<TrackpadConfig>,
+    lightbar: Option<LightbarRgb>,
     buttons: HashMap<String, ButtonBinding>,
 ) -> Result<(), String> {
     let manager = manager_state
@@ -299,6 +476,8 @@ pub fn send_profile(
         slot,
         name,
         sticks,
+        trackpad,
+        lightbar,
         buttons,
     })
 }
@@ -347,10 +526,41 @@ pub fn reboot_to_bootloader(
 }
 
 #[tauri::command]
+pub fn get_bt_devices(
+    manager_state: tauri::State<Arc<Mutex<SerialManager>>>,
+) -> Result<Option<serde_json::Value>, String> {
+    let manager = manager_state
+        .lock()
+        .map_err(|e| format!("Manager lock error: {}", e))?;
+    let val = manager
+        .latest_bt_devices
+        .lock()
+        .map_err(|e| format!("BT cache lock error: {}", e))?
+        .clone();
+    Ok(val)
+}
+
+#[tauri::command]
+pub fn get_bt_status(
+    manager_state: tauri::State<Arc<Mutex<SerialManager>>>,
+) -> Result<Option<serde_json::Value>, String> {
+    let manager = manager_state
+        .lock()
+        .map_err(|e| format!("Manager lock error: {}", e))?;
+    let val = manager
+        .latest_bt_status
+        .lock()
+        .map_err(|e| format!("BT status cache lock error: {}", e))?
+        .clone();
+    Ok(val)
+}
+
+#[tauri::command]
 pub fn send_raw_command(
     manager_state: tauri::State<Arc<Mutex<SerialManager>>>,
     command: String,
 ) -> Result<(), String> {
+    debug_log(&format!("TX cmd: {}", command.trim()));
     let manager = manager_state
         .lock()
         .map_err(|e| format!("Manager lock error: {}", e))?;
@@ -358,7 +568,11 @@ pub fn send_raw_command(
     if !data.ends_with('\n') {
         data.push('\n');
     }
-    manager.write_raw(data.as_bytes())
+    let res = manager.write_raw(data.as_bytes());
+    if let Err(ref e) = res {
+        debug_log(&format!("TX error: {}", e));
+    }
+    res
 }
 
 // ----------------------------------------------------------------------------
@@ -487,8 +701,13 @@ pub fn flash_pico_firmware(mount_path: String, target: Option<String>) -> Result
     };
 
     let target_file = dest_dir.join("dexpad_firmware.uf2");
-    std::fs::write(&target_file, fw_bytes)
-        .map_err(|e| format!("Failed to write UF2 firmware to {}: {}", target_file.display(), e))?;
+    {
+        let mut f = std::fs::File::create(&target_file)
+            .map_err(|e| format!("Failed to open {} for writing: {}", target_file.display(), e))?;
+        f.write_all(fw_bytes)
+            .map_err(|e| format!("Failed to write UF2 firmware to {}: {}", target_file.display(), e))?;
+        let _ = f.sync_all();
+    }
 
     let board_label = if is_pico_2 { "Raspberry Pi Pico 2 W" } else { "Raspberry Pi Pico W" };
     Ok(format!("Firmware successfully written to {}. Board is flashing and rebooting into DexPad Dongle mode...", board_label))

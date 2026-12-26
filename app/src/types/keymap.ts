@@ -1,6 +1,14 @@
 export type StickMode = 'digital_keys' | 'mouse' | 'none';
 export type StickCurve = 'linear' | 'exponential' | 'aggressive';
 export type ButtonBindingType = 'key' | 'mouse_button' | 'mouse_scroll' | 'consumer_control' | 'gyro_aim' | 'none';
+export type ActivatorType = 'normal' | 'toggle' | 'tap_hold' | 'fn_modifier';
+
+export interface SubBinding {
+  type: ButtonBindingType;
+  code?: string;
+  codes?: string[];
+  delta?: number;
+}
 
 export interface StickConfig {
   mode: StickMode;
@@ -22,21 +30,139 @@ export interface SticksConfig {
 export interface ButtonBinding {
   type: ButtonBindingType;
   code?: string;
+  codes?: string[];
   delta?: number;
   repeat_ms?: number;
   threshold?: number;
   gyro_axis?: 'pitch_yaw' | 'yaw' | 'roll_pitch';
   gyro_sensitivity?: number;
+  activator?: ActivatorType;
+  hold_ms?: number;
+  hold_binding?: SubBinding;
+  shift_binding?: SubBinding;
 }
+
+export function formatKeyCodeLabel(code: string): string {
+  const clean = code.replace(/^KEY_/, '');
+  switch (clean) {
+    case 'LEFT_SHIFT':
+    case 'RIGHT_SHIFT':
+      return 'Shift';
+    case 'LEFT_CTRL':
+    case 'RIGHT_CTRL':
+      return 'Ctrl';
+    case 'LEFT_ALT':
+    case 'RIGHT_ALT':
+      return 'Alt';
+    case 'LEFT_GUI':
+    case 'RIGHT_GUI':
+      return 'Cmd/Win';
+    case 'RETURN':
+      return 'Enter';
+    case 'ESC':
+      return 'Esc';
+    case 'BACKSPACE':
+      return 'Backspace';
+    case 'UP_ARROW':
+      return 'Up';
+    case 'DOWN_ARROW':
+      return 'Down';
+    case 'LEFT_ARROW':
+      return 'Left';
+    case 'RIGHT_ARROW':
+      return 'Right';
+    default:
+      return clean.length === 1 ? clean.toUpperCase() : clean.replace(/_/g, ' ');
+  }
+}
+
+export function formatSubBindingSummary(b?: SubBinding | ButtonBinding): string {
+  if (!b || b.type === 'none') return 'Unmapped';
+  if (b.type === 'key') {
+    const list = b.codes && b.codes.length > 0 ? b.codes : b.code ? [b.code] : [];
+    return list.length > 0 ? list.map(formatKeyCodeLabel).join(' + ') : 'Unmapped';
+  }
+  if (b.type === 'mouse_button') {
+    return (b.code || 'Mouse Click').replace(/^MOUSE_/, 'Mouse ');
+  }
+  if (b.type === 'mouse_scroll') {
+    return (b.delta ?? 0) > 0 ? 'Scroll Up' : 'Scroll Down';
+  }
+  if (b.type === 'consumer_control') {
+    return (b.code || 'Media').replace(/^MEDIA_/, '').replace(/_/g, ' ');
+  }
+  if (b.type === 'gyro_aim') return 'Gyro Aim';
+  return 'Unmapped';
+}
+
+export function formatButtonBindingSummary(b?: ButtonBinding): string {
+  if (!b) return 'Unmapped';
+  if (b.activator === 'fn_modifier') return 'Fn Layer Key';
+  if (b.type === 'none') {
+    if (b.shift_binding && b.shift_binding.type !== 'none') {
+      return `Fn: ${formatSubBindingSummary(b.shift_binding)}`;
+    }
+    return 'Unmapped';
+  }
+
+  let base = formatSubBindingSummary(b);
+  if ((b.type === 'key' || b.type === 'mouse_button') && b.repeat_ms && b.repeat_ms > 0) {
+    base = `${base} (${Math.round(1000 / b.repeat_ms)}/s)`;
+  } else if (b.type === 'mouse_scroll') {
+    const rpt = b.repeat_ms ?? 0;
+    base = rpt === 0 ? `${base} (Once)` : `${base} (${rpt}ms)`;
+  }
+
+  if (b.activator === 'toggle') {
+    base = `${base} [Toggle]`;
+  } else if (b.activator === 'tap_hold' && b.hold_binding && b.hold_binding.type !== 'none') {
+    base = `${base} / Hold: ${formatSubBindingSummary(b.hold_binding)}`;
+  }
+
+  return base;
+}
+
+export interface TrackpadConfig {
+  enabled: boolean;
+  sensitivity: number;
+  clickAction: ButtonBindingType;
+  clickCode?: string;
+  tapToClick: boolean;
+  twoFingerScroll: boolean;
+  scrollSpeed: number;
+}
+
+export const DEFAULT_TRACKPAD_CONFIG: TrackpadConfig = {
+  enabled: true,
+  sensitivity: 1.25,
+  clickAction: 'mouse_button',
+  clickCode: 'MOUSE_LEFT',
+  tapToClick: true,
+  twoFingerScroll: true,
+  scrollSpeed: 1.0,
+};
+
+export interface LightbarConfig {
+  matchTheme: boolean;
+  color: string;
+}
+
+export const DEFAULT_LIGHTBAR_CONFIG: LightbarConfig = {
+  matchTheme: true,
+  color: '#7dd3fc',
+};
 
 export interface Profile {
   slot: number;
   name: string;
   gameTitle?: string;
+  steamAppId?: string;
   coverUrl?: string;
   genre?: string;
   description?: string;
   sticks: SticksConfig;
+  trackpad?: TrackpadConfig;
+  lightbar?: LightbarConfig;
   buttons: Record<string, ButtonBinding>;
 }
 
@@ -93,6 +219,7 @@ export type ControllerControlId =
   | 'options'
   | 'home'
   | 'touchpad'
+  | 'lightbar'
   | 'left_stick'
   | 'right_stick';
 

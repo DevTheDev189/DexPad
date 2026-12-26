@@ -251,143 +251,148 @@ function generateArchetypeByGenre(genres: string[]): Partial<Profile> | undefine
   return undefined;
 }
 
+const GENRE_SLUG_MAP: Record<string, string> = {
+  rpg: 'role-playing-games-rpg',
+  action: 'action',
+  indie: 'indie',
+  adventure: 'adventure',
+  shooter: 'shooter',
+};
+
+function getRecentDateRange(monthsBack = 24): string {
+  const now = new Date();
+  const past = new Date(now);
+  past.setMonth(past.getMonth() - monthsBack);
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  return `${fmt(past)},${fmt(now)}`;
+}
+
+function mapRawgItemToDiscoveredGame(rawgItem: any): DiscoveredGame | null {
+  let steamAppId: string | undefined;
+  if (Array.isArray(rawgItem.stores)) {
+    const steamStore = rawgItem.stores.find(
+      (s: any) =>
+        s.store?.slug === 'steam' ||
+        s.store?.id === 1 ||
+        (s.url && s.url.includes('store.steampowered.com/app/'))
+    );
+    if (steamStore?.url) {
+      const match = steamStore.url.match(/\/app\/(\d+)/);
+      if (match) {
+        steamAppId = match[1];
+      }
+    }
+  }
+
+  const genresList = Array.isArray(rawgItem.genres)
+    ? rawgItem.genres.map((g: any) => g.name)
+    : [];
+  const genreStr = genresList.slice(0, 2).join(' / ') || 'Action';
+
+  const steamCover = steamAppId
+    ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/library_600x900.jpg`
+    : undefined;
+  const rawgCover = typeof rawgItem.background_image === 'string' ? rawgItem.background_image.trim() : '';
+
+  const curated = GAMES_DATABASE.find(
+    (g) => g.name.toLowerCase() === String(rawgItem.name || '').toLowerCase()
+  );
+
+  const coverUrl = steamCover || rawgCover || curated?.coverUrl || '';
+  if (!coverUrl) {
+    return null;
+  }
+
+  const rawRelease = rawgItem.released || '';
+  const formattedRel = formatReleaseDate(rawRelease);
+  const dev = Array.isArray(rawgItem.developers) && rawgItem.developers.length > 0
+    ? rawgItem.developers.map((d: any) => d.name).join(', ')
+    : undefined;
+
+  return {
+    id: rawgItem.id,
+    name: rawgItem.name,
+    genre: genreStr,
+    coverUrl,
+    fallbackCoverUrl: rawgCover || curated?.coverUrl || '',
+    description:
+      rawgItem.description_raw ||
+      `Released: ${formattedRel || 'N/A'} • Rating: ${rawgItem.rating || 'N/A'}/5`,
+    steamAppId,
+    steamInputDbUrl: steamAppId ? `https://steaminputdb.com/app/${steamAppId}` : undefined,
+    source: 'rawg',
+    defaultProfile: curated?.defaultProfile || generateArchetypeByGenre(genresList),
+    released: rawRelease,
+    formattedRelease: formattedRel,
+    rating: typeof rawgItem.rating === 'number' ? rawgItem.rating : undefined,
+    metacritic: typeof rawgItem.metacritic === 'number' ? rawgItem.metacritic : undefined,
+    developer: dev,
+  };
+}
+
 /**
- * Searches games using RAWG API, extracting Steam App IDs for 600x900 vertical art,
- * with graceful fallback to RAWG background images and our curated offline database.
+ * Fetches the most recent & popular games (or searches by query/genre) from RAWG API,
+ * strictly filtering out any titles without cover images, with offline fallback.
  */
 export async function searchGames(query: string): Promise<DiscoveredGame[]> {
   const cleanQ = query.trim().toLowerCase();
 
-  // 1. Check curated local matches first
-  const localMatches = GAMES_DATABASE.filter((g) => {
-    if (!cleanQ) return true;
-    return (
-      g.name.toLowerCase().includes(cleanQ) ||
-      g.keywords.some((k) => k.toLowerCase().includes(cleanQ)) ||
-      g.genre.toLowerCase().includes(cleanQ)
-    );
-  }).map((g): DiscoveredGame => {
-    const steamMatch = g.coverUrl.match(/steam\/apps\/(\d+)/);
-    const steamAppId = steamMatch ? steamMatch[1] : undefined;
-    return {
-      id: g.id,
-      name: g.name,
-      genre: g.genre,
-      coverUrl: g.coverUrl,
-      fallbackCoverUrl: g.coverUrl,
-      description: g.description,
-      steamAppId,
-      steamInputDbUrl: steamAppId ? `https://steaminputdb.com/app/${steamAppId}` : undefined,
-      source: 'curated',
-      defaultProfile: g.defaultProfile,
-    };
-  });
+  const localFallback = () =>
+    GAMES_DATABASE.filter((g) => {
+      if (!g.coverUrl || !g.coverUrl.trim()) return false;
+      if (!cleanQ || cleanQ === 'all') return true;
+      return (
+        g.name.toLowerCase().includes(cleanQ) ||
+        g.keywords.some((k) => k.toLowerCase().includes(cleanQ)) ||
+        g.genre.toLowerCase().includes(cleanQ)
+      );
+    }).map((g): DiscoveredGame => {
+      const steamMatch = g.coverUrl.match(/steam\/apps\/(\d+)/);
+      const steamAppId = steamMatch ? steamMatch[1] : undefined;
+      return {
+        id: g.id,
+        name: g.name,
+        genre: g.genre,
+        coverUrl: g.coverUrl,
+        fallbackCoverUrl: g.coverUrl,
+        description: g.description,
+        steamAppId,
+        steamInputDbUrl: steamAppId ? `https://steaminputdb.com/app/${steamAppId}` : undefined,
+        source: 'curated',
+        defaultProfile: g.defaultProfile,
+      };
+    });
 
-  if (!cleanQ) {
-    return localMatches.slice(0, 16);
-  }
-
-  // 2. Query RAWG API
   try {
-    // 2. Query RAWG API (Filtered strictly to PC, macOS, PS5, Xbox Series, Switch to eliminate mobile/shovelware)
     const apiKey = getRawgApiKey();
-    const url = `https://api.rawg.io/api/games?key=${apiKey}&search=${encodeURIComponent(cleanQ)}&platforms=4,5,187,186,7&page_size=16`;
-    const res = await fetch(url, { mode: 'cors' });
+    const dates = getRecentDateRange(24);
+    const genreSlug = GENRE_SLUG_MAP[cleanQ];
 
+    let url = '';
+    if (!cleanQ || cleanQ === 'all') {
+      url = `https://api.rawg.io/api/games?key=${apiKey}&dates=${dates}&platforms=4,5,187,186,7&ordering=-added&page_size=28`;
+    } else if (genreSlug) {
+      url = `https://api.rawg.io/api/games?key=${apiKey}&genres=${genreSlug}&dates=${dates}&platforms=4,5,187,186,7&ordering=-added&page_size=28`;
+    } else {
+      url = `https://api.rawg.io/api/games?key=${apiKey}&search=${encodeURIComponent(cleanQ)}&platforms=4,5,187,186,7&ordering=-added&page_size=24`;
+    }
+
+    const res = await fetch(url, { mode: 'cors' });
     if (res.ok) {
       const data = await res.json();
       if (data && Array.isArray(data.results)) {
-        const rawgGames: DiscoveredGame[] = data.results.map((rawgItem: any): DiscoveredGame => {
-          // Check for Steam store connection
-          let steamAppId: string | undefined;
-          if (Array.isArray(rawgItem.stores)) {
-            const steamStore = rawgItem.stores.find(
-              (s: any) =>
-                s.store?.slug === 'steam' ||
-                s.store?.id === 1 ||
-                (s.url && s.url.includes('store.steampowered.com/app/'))
-            );
-            if (steamStore?.url) {
-              const match = steamStore.url.match(/\/app\/(\d+)/);
-              if (match) {
-                steamAppId = match[1];
-              }
-            }
-          }
+        const rawgGames = data.results
+          .map(mapRawgItemToDiscoveredGame)
+          .filter((g: DiscoveredGame | null): g is DiscoveredGame => g !== null);
 
-          // Build genre list
-          const genresList = Array.isArray(rawgItem.genres)
-            ? rawgItem.genres.map((g: any) => g.name)
-            : [];
-          const genreStr = genresList.slice(0, 2).join(' / ') || 'Action';
-
-          // Authentic Box Art resolution:
-          // If Steam App ID exists, use official 600x900 vertical Steam library poster;
-          // otherwise fallback to RAWG high-res background art.
-          const steamCover = steamAppId
-            ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/library_600x900.jpg`
-            : undefined;
-          const rawgCover = rawgItem.background_image || '';
-
-          // Look for curated preset mapping
-          const curated = GAMES_DATABASE.find(
-            (g) => g.name.toLowerCase() === rawgItem.name.toLowerCase()
-          );
-
-          const rawRelease = rawgItem.released || '';
-          const formattedRel = formatReleaseDate(rawRelease);
-          const dev = Array.isArray(rawgItem.developers) && rawgItem.developers.length > 0
-            ? rawgItem.developers.map((d: any) => d.name).join(', ')
-            : undefined;
-
-          return {
-            id: rawgItem.id,
-            name: rawgItem.name,
-            genre: genreStr,
-            coverUrl: steamCover || curated?.coverUrl || rawgCover,
-            fallbackCoverUrl: rawgCover || curated?.coverUrl || '',
-            description: rawgItem.description_raw || `Released: ${formattedRel || 'N/A'} • Rating: ${rawgItem.rating || 'N/A'}/5`,
-            steamAppId,
-            steamInputDbUrl: steamAppId ? `https://steaminputdb.com/app/${steamAppId}` : undefined,
-            source: 'rawg',
-            defaultProfile: curated?.defaultProfile || generateArchetypeByGenre(genresList),
-            released: rawRelease,
-            formattedRelease: formattedRel,
-            rating: typeof rawgItem.rating === 'number' ? rawgItem.rating : undefined,
-            metacritic: typeof rawgItem.metacritic === 'number' ? rawgItem.metacritic : undefined,
-            developer: dev,
-          };
-        });
-
-        // Merge RAWG results with local curated matches (deduping by lowercase name)
-        const seen = new Set<string>();
-        const merged: DiscoveredGame[] = [];
-
-        // Put exact local curated matches first
-        for (const loc of localMatches) {
-          const key = loc.name.toLowerCase();
-          if (!seen.has(key)) {
-            seen.add(key);
-            merged.push(loc);
-          }
+        if (rawgGames.length > 0) {
+          return rawgGames;
         }
-
-        // Then add online RAWG results
-        for (const rg of rawgGames) {
-          const key = rg.name.toLowerCase();
-          if (!seen.has(key)) {
-            seen.add(key);
-            merged.push(rg);
-          }
-        }
-
-        return merged;
       }
     }
   } catch (err) {
     console.warn('RAWG API query failed or offline, falling back to local database:', err);
   }
 
-  // 3. Fallback when RAWG fails or is offline
-  return localMatches;
+  return localFallback();
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
 import type { ControllerControlId, ButtonBinding, StickConfig, InputTelemetry } from '../types/keymap';
+import { formatButtonBindingSummary } from '../types/keymap';
 import type { PlatformLegendMode, ChassisFinish } from '../types/controllers';
 import ControllerButtonIcon from './ControllerButtonIcon.vue';
 
@@ -48,6 +49,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'select-control', id: ControllerControlId): void;
+  (e: 'configure-control', id: ControllerControlId): void;
   (e: 'update:platformMode', mode: PlatformLegendMode): void;
 }>();
 
@@ -239,10 +241,10 @@ const getControlLabel = (id: ControllerControlId): string => {
   } else {
     // playstation
     switch (id) {
-      case 'a': return 'Cross (✕)';
-      case 'b': return 'Circle (○)';
-      case 'x': return 'Square (□)';
-      case 'y': return 'Triangle (△)';
+      case 'a': return 'Cross';
+      case 'b': return 'Circle';
+      case 'x': return 'Square';
+      case 'y': return 'Triangle';
       case 'l1': return 'L1 Bumper';
       case 'r1': return 'R1 Bumper';
       case 'l2': return 'L2 Trigger';
@@ -263,9 +265,23 @@ const getControlLabel = (id: ControllerControlId): string => {
   }
 };
 
-// When clicked on the controller, just select it to scroll & highlight that row in the table
+const getControlBindingSummary = (id: ControllerControlId): string | null => {
+  if (id === 'left_stick') {
+    const m = props.leftStick?.mode;
+    return m === 'mouse' ? 'Mouse' : m === 'digital_keys' ? 'WASD / Keys' : 'Disabled';
+  }
+  if (id === 'right_stick') {
+    const m = props.rightStick?.mode;
+    return m === 'mouse' ? 'Mouse' : m === 'digital_keys' ? 'Keys' : 'Disabled';
+  }
+  if (id === 'touchpad') return 'Touchpad Config';
+  return formatButtonBindingSummary(props.buttons?.[id]);
+};
+
+// When clicked on the controller, select it to highlight in table and open its configuration popup
 const handleControlClick = (id: ControllerControlId) => {
   emit('select-control', id);
+  emit('configure-control', id);
 };
 </script>
 
@@ -295,27 +311,38 @@ const handleControlClick = (id: ControllerControlId) => {
 
       <!-- Pill 2: Highlighted / Selected Button Name Pill -->
       <div class="active-callout-pill" :class="{ 'has-selection': hoveredControl || selectedControl }">
-        <template v-if="hoveredControl || selectedControl">
-          <ControllerButtonIcon
-            :control-id="(hoveredControl || selectedControl!) as ControllerControlId"
-            :platform-mode="platformMode"
-            size="16"
-          />
-          <span class="callout-name">{{ getControlLabel(hoveredControl || selectedControl!) }}</span>
-        </template>
-        <template v-else>
-          <span class="callout-idle">Hover or click a button</span>
-        </template>
+        <Transition name="apple-text" mode="out-in">
+          <div
+            v-if="hoveredControl || selectedControl"
+            :key="hoveredControl || selectedControl || 'active'"
+            class="callout-inner"
+          >
+            <ControllerButtonIcon
+              :control-id="(hoveredControl || selectedControl!) as ControllerControlId"
+              :platform-mode="platformMode"
+              size="16"
+            />
+            <span class="callout-name">{{ getControlLabel(hoveredControl || selectedControl!) }}</span>
+            <span
+              v-if="getControlBindingSummary(hoveredControl || selectedControl!)"
+              class="callout-binding"
+            >
+              • {{ getControlBindingSummary(hoveredControl || selectedControl!) }}
+            </span>
+          </div>
+          <span v-else key="idle" class="callout-idle">Click any control to configure</span>
+        </Transition>
       </div>
     </div>
 
     <!-- PS5 High-Resolution Render Stage -->
     <div class="dualsense-stage">
       <div class="render-stage-wrapper">
-        <!-- ================================================================
-             FRONT CONTROLLER VIEW
-             ================================================================ -->
-        <div v-show="currentView === 'front'" class="render-view front-view">
+        <Transition name="controller-flip" mode="out-in">
+          <!-- ================================================================
+               FRONT CONTROLLER VIEW
+               ================================================================ -->
+          <div v-if="currentView === 'front'" key="front" class="render-view front-view">
           <img
             :src="currentFrontImage"
             alt="PS5 Controller Front Render"
@@ -457,10 +484,10 @@ const handleControlClick = (id: ControllerControlId) => {
           </svg>
         </div>
 
-        <!-- ================================================================
-             TOP CONTROLLER VIEW (L1, L2, R1, R2 TRIGGERS & BUMPERS)
-             ================================================================ -->
-        <div v-show="currentView === 'top'" class="render-view top-view">
+          <!-- ================================================================
+               TOP CONTROLLER VIEW (L1, L2, R1, R2 TRIGGERS & BUMPERS)
+               ================================================================ -->
+          <div v-else key="top" class="render-view top-view">
           <img
             :src="currentTopImage"
             alt="PS5 Controller Top Render"
@@ -511,6 +538,7 @@ const handleControlClick = (id: ControllerControlId) => {
             />
           </svg>
         </div>
+        </Transition>
       </div>
     </div>
   </div>
@@ -554,7 +582,7 @@ const handleControlClick = (id: ControllerControlId) => {
   align-items: center;
   background: var(--glass-surface-pill);
   border: 1px solid var(--glass-border-subtle);
-  border-radius: 12px;
+  border-radius: 9999px;
   padding: 3px;
   gap: 3px;
   backdrop-filter: blur(16px);
@@ -563,8 +591,8 @@ const handleControlClick = (id: ControllerControlId) => {
 
 .view-tab {
   padding: 6px 14px;
-  border-radius: 9px;
-  border: none;
+  border-radius: 9999px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
@@ -580,10 +608,10 @@ const handleControlClick = (id: ControllerControlId) => {
 }
 
 .view-tab.active {
-  background: var(--glass-surface-elevated);
-  border: 1px solid var(--accent-custom);
-  color: var(--accent-custom);
-  box-shadow: 0 2px 8px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.25);
+  background: var(--selected-surface);
+  border: 1.5px solid var(--accent-custom);
+  color: var(--accent-text, var(--accent-custom));
+  box-shadow: var(--selected-shadow);
   font-weight: 700;
 }
 
@@ -593,7 +621,7 @@ const handleControlClick = (id: ControllerControlId) => {
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border-radius: 12px;
+  border-radius: 9999px;
   background-color: var(--glass-surface-pill);
   background-image: linear-gradient(
     135deg,
@@ -608,8 +636,22 @@ const handleControlClick = (id: ControllerControlId) => {
 }
 
 .active-callout-pill.has-selection {
-  border-color: var(--glass-border);
-  box-shadow: 0 2px 10px rgba(var(--accent-custom-rgb, 125, 211, 252), 0.15);
+  background: var(--selected-surface);
+  border-color: var(--accent-custom);
+  box-shadow: var(--selected-shadow);
+}
+
+.callout-binding {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-text, var(--accent-custom));
+  opacity: 0.9;
+}
+
+.callout-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .callout-name {
@@ -632,7 +674,8 @@ const handleControlClick = (id: ControllerControlId) => {
   justify-content: center;
   position: relative;
   padding: 16px 24px;
-  overflow: hidden;
+  overflow: visible;
+  animation: keynoteTextUnblur 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
 }
 
 .render-stage-wrapper {
@@ -676,5 +719,26 @@ const handleControlClick = (id: ControllerControlId) => {
   stroke: none;
   cursor: pointer;
   pointer-events: auto;
+}
+
+/* Controller Front <-> Top Blur-Shrink & Fade-Grow Transition */
+.controller-flip-enter-active,
+.controller-flip-leave-active {
+  transition:
+    opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.controller-flip-enter-from {
+  opacity: 0;
+  transform: scale(0.91);
+  filter: blur(8px);
+}
+
+.controller-flip-leave-to {
+  opacity: 0;
+  transform: scale(0.91);
+  filter: blur(8px);
 }
 </style>

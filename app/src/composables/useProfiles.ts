@@ -1,12 +1,16 @@
 import { ref, computed, watch } from 'vue';
-import type { Profile, ControllerControlId, ButtonBinding, StickConfig } from '../types/keymap';
+import type { Profile, ControllerControlId, ButtonBinding, StickConfig, TrackpadConfig, LightbarConfig } from '../types/keymap';
+import { DEFAULT_TRACKPAD_CONFIG, DEFAULT_LIGHTBAR_CONFIG } from '../types/keymap';
+import { GAMES_DATABASE } from '../data/gamesDatabase';
+import { fetchBestCommunityProfile, searchGames } from '../services/gameDiscoveryService';
 import { cacheGameCover, getCachedGameCover } from '../utils/coverCache';
 
-const STORAGE_KEY = 'dexpad_profiles_v1';
+const STORAGE_KEY = 'dexpad_profiles_v2';
+const LEGACY_STORAGE_KEY = 'dexpad_profiles_v1';
 const ACTIVE_SLOT_KEY = 'dexpad_active_slot_v1';
 
 const INITIAL_PROFILES: Profile[] = [
-  // 0: Minecraft
+  // 0: Minecraft (Only Built-in Preset)
   {
     slot: 0,
     name: 'Minecraft',
@@ -31,13 +35,14 @@ const INITIAL_PROFILES: Profile[] = [
         invert_y: false,
       },
     },
+    trackpad: { ...DEFAULT_TRACKPAD_CONFIG },
     buttons: {
       a: { type: 'key', code: 'KEY_SPACE' },
       b: { type: 'key', code: 'KEY_LEFT_SHIFT' },
       x: { type: 'key', code: 'q' },
       y: { type: 'key', code: 'e' },
-      l1: { type: 'mouse_scroll', delta: 1, repeat_ms: 120 },
-      r1: { type: 'mouse_scroll', delta: -1, repeat_ms: 120 },
+      l1: { type: 'mouse_scroll', delta: 1, repeat_ms: 0 },
+      r1: { type: 'mouse_scroll', delta: -1, repeat_ms: 0 },
       l4: { type: 'key', code: 'KEY_LEFT_CTRL' },
       r4: { type: 'key', code: 'KEY_SPACE' },
       l2: { type: 'mouse_button', code: 'MOUSE_RIGHT', threshold: 40 },
@@ -53,144 +58,48 @@ const INITIAL_PROFILES: Profile[] = [
       home: { type: 'key', code: 'KEY_TAB' },
     },
   },
-  // 1: Cyberpunk 2077
-  {
-    slot: 1,
-    name: 'Cyberpunk 2077',
-    gameTitle: 'Cyberpunk 2077',
-    coverUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1091500/library_600x900.jpg',
-    genre: 'Action RPG / Sci-Fi',
-    description: 'WASD movement, responsive camera, Space jump, C crouch, R reload, F interact, L4 Gyro Aim.',
-    sticks: {
-      left: {
-        mode: 'digital_keys',
-        deadzone: 160,
-        up: 'w',
-        down: 's',
-        left: 'a',
-        right: 'd',
-      },
-      right: {
-        mode: 'mouse',
-        deadzone: 40,
-        sensitivity: 1.5,
-        curve: 'linear',
-        invert_y: false,
-      },
-    },
-    buttons: {
-      a: { type: 'key', code: 'KEY_SPACE' },
-      b: { type: 'key', code: 'c' },
-      x: { type: 'key', code: 'r' },
-      y: { type: 'key', code: 'f' },
-      l1: { type: 'key', code: 'g' },
-      r1: { type: 'key', code: 'KEY_LEFT_CONTROL' },
-      l4: { type: 'gyro_aim', gyro_axis: 'pitch_yaw', gyro_sensitivity: 1.2 },
-      r4: { type: 'key', code: 'KEY_LEFT_SHIFT' },
-      l2: { type: 'mouse_button', code: 'MOUSE_RIGHT', threshold: 40 },
-      r2: { type: 'mouse_button', code: 'MOUSE_LEFT', threshold: 40 },
-      l3: { type: 'key', code: 'KEY_LEFT_SHIFT' },
-      r3: { type: 'key', code: 'v' },
-    },
-  },
-  // 2: Hollow Knight
-  {
-    slot: 2,
-    name: 'Hollow Knight',
-    gameTitle: 'Hollow Knight',
-    coverUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/367520/library_600x900.jpg',
-    genre: 'Metroidvania',
-    description: 'Arrow key movement, Z jump, X slash, A cast/heal, C dash.',
-    sticks: {
-      left: {
-        mode: 'digital_keys',
-        deadzone: 150,
-        up: 'KEY_UP_ARROW',
-        down: 'KEY_DOWN_ARROW',
-        left: 'KEY_LEFT_ARROW',
-        right: 'KEY_RIGHT_ARROW',
-      },
-      right: {
-        mode: 'none',
-        deadzone: 45,
-        sensitivity: 1.0,
-      },
-    },
-    buttons: {
-      a: { type: 'key', code: 'z' },
-      x: { type: 'key', code: 'x' },
-      y: { type: 'key', code: 'a' },
-      b: { type: 'key', code: 'c' },
-      l1: { type: 'key', code: 'KEY_TAB' },
-      r1: { type: 'key', code: 's' },
-      l4: { type: 'key', code: 'c' },
-      r4: { type: 'key', code: 'a' },
-      l2: { type: 'key', code: 'a', threshold: 40 },
-      r2: { type: 'key', code: 'KEY_LEFT_SHIFT', threshold: 40 },
-      menu: { type: 'key', code: 'KEY_ESC' },
-      home: { type: 'key', code: 'KEY_TAB' },
-    },
-  },
-  // 3: Desktop Mouse
-  {
-    slot: 3,
-    name: 'Desktop Mouse',
-    gameTitle: 'Desktop Utility',
-    coverUrl: 'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?w=600&auto=format&fit=crop&q=80',
-    genre: 'Productivity',
-    description: 'Silky smooth cursor control, left/right clicks, wheel scrolling, volume and media controls.',
-    sticks: {
-      left: {
-        mode: 'none',
-        deadzone: 100,
-      },
-      right: {
-        mode: 'mouse',
-        deadzone: 30,
-        sensitivity: 1.6,
-        curve: 'exponential',
-        invert_y: false,
-      },
-    },
-    buttons: {
-      a: { type: 'mouse_button', code: 'MOUSE_LEFT' },
-      b: { type: 'mouse_button', code: 'MOUSE_RIGHT' },
-      x: { type: 'mouse_button', code: 'MOUSE_MIDDLE' },
-      y: { type: 'consumer_control', code: 'MEDIA_PLAY_PAUSE' },
-      l1: { type: 'mouse_scroll', delta: 1, repeat_ms: 100 },
-      r1: { type: 'mouse_scroll', delta: -1, repeat_ms: 100 },
-      l4: { type: 'consumer_control', code: 'MEDIA_VOLUME_DOWN' },
-      r4: { type: 'consumer_control', code: 'MEDIA_VOLUME_UP' },
-      l2: { type: 'consumer_control', code: 'MEDIA_PREV_TRACK' },
-      r2: { type: 'consumer_control', code: 'MEDIA_NEXT_TRACK' },
-      home: { type: 'key', code: 'KEY_LEFT_GUI' },
-    },
-  },
 ];
+
+const REMOVED_LEGACY_PRESETS = new Set(['cyberpunk 2077', 'hollow knight', 'desktop mouse']);
+
+function hydrateProfileList(list: Profile[]): Profile[] {
+  return list.map((p: Profile, i: number) => {
+    let cover = p.coverUrl;
+    if (!cover || cover.includes('wikimedia.org')) {
+      const defaultGame = INITIAL_PROFILES.find((init) => init.name.toLowerCase() === p.name.toLowerCase());
+      if (defaultGame) {
+        cover = defaultGame.coverUrl;
+      } else if (p.name.toLowerCase().includes('minecraft')) {
+        cover = 'https://media.rawg.io/media/games/b4e/b4e4c73d5aa4ec66bbf75375c4847a2b.jpg';
+      }
+    }
+    return {
+      ...p,
+      slot: i,
+      coverUrl: getCachedGameCover(p.name, cover),
+    };
+  });
+}
 
 function loadSavedProfiles(): Profile[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
+    const rawV2 = localStorage.getItem(STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        // Hydrate any cached covers & migrate broken legacy links
-        return parsed.map((p: Profile, i: number) => {
-          let cover = p.coverUrl;
-          if (!cover || cover.includes('wikimedia.org')) {
-            const defaultGame = INITIAL_PROFILES.find((init) => init.name.toLowerCase() === p.name.toLowerCase());
-            if (defaultGame) {
-              cover = defaultGame.coverUrl;
-            } else if (p.name.toLowerCase().includes('minecraft')) {
-              cover = 'https://media.rawg.io/media/games/b4e/b4e4c73d5aa4ec66bbf75375c4847a2b.jpg';
-            }
-          }
-          return {
-            ...p,
-            slot: i,
-            coverUrl: getCachedGameCover(p.name, cover),
-          };
-        });
+        return hydrateProfileList(parsed);
+      }
+    }
+
+    // One-time migration from v1: drop built-in non-Minecraft presets while keeping user-added games
+    const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (rawV1) {
+      const parsed = JSON.parse(rawV1);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const kept = parsed.filter((p: Profile) => !REMOVED_LEGACY_PRESETS.has((p.name || '').toLowerCase()));
+        if (kept.length > 0) {
+          return hydrateProfileList(kept);
+        }
       }
     }
   } catch (e) {
@@ -258,6 +167,7 @@ export function useProfiles() {
   const addGameProfile = (entry: {
     name: string;
     gameTitle?: string;
+    steamAppId?: string;
     coverUrl?: string;
     genre?: string;
     description?: string;
@@ -284,6 +194,7 @@ export function useProfiles() {
         slot: newSlot,
         name: entry.name,
         gameTitle: entry.gameTitle || entry.name,
+        steamAppId: entry.steamAppId,
         coverUrl: entry.coverUrl,
         genre: entry.genre || 'Action',
         description: entry.description || '',
@@ -296,6 +207,7 @@ export function useProfiles() {
         slot: newSlot,
         name: entry.name,
         gameTitle: entry.gameTitle || entry.name,
+        steamAppId: entry.steamAppId,
         coverUrl: entry.coverUrl,
         genre: entry.genre || 'General',
         description: entry.description || 'Blank controller mapping ready for custom configuration.',
@@ -303,6 +215,7 @@ export function useProfiles() {
           left: { mode: 'none', deadzone: 100 },
           right: { mode: 'none', deadzone: 100 },
         },
+        trackpad: { ...DEFAULT_TRACKPAD_CONFIG },
         buttons: {},
       };
     }
@@ -361,8 +274,92 @@ export function useProfiles() {
     isDirty.value = true;
   };
 
+  const updateTrackpadConfig = (config: TrackpadConfig) => {
+    activeProfile.value.trackpad = { ...config };
+    isDirty.value = true;
+  };
+
+  const updateLightbarConfig = (config: LightbarConfig) => {
+    activeProfile.value.lightbar = { ...config };
+    isDirty.value = true;
+  };
+
   const markClean = () => {
     isDirty.value = false;
+  };
+
+  const resetProfileToDefault = async (
+    slot: number
+  ): Promise<{ source: 'coded' | 'steam' | 'blank'; name: string } | null> => {
+    const target = profiles.value[slot];
+    if (!target) return null;
+
+    const titleLower = (target.gameTitle || target.name || '').trim().toLowerCase();
+
+    // 1. Check coded-in presets (INITIAL_PROFILES / GAMES_DATABASE)
+    const initialMatch = INITIAL_PROFILES.find(
+      (p) =>
+        p.name.trim().toLowerCase() === titleLower ||
+        (p.gameTitle && p.gameTitle.trim().toLowerCase() === titleLower)
+    );
+    const dbMatch = GAMES_DATABASE.find((g) => g.name.trim().toLowerCase() === titleLower);
+    const codedPreset = initialMatch || dbMatch?.defaultProfile;
+
+    if (codedPreset && codedPreset.sticks && codedPreset.buttons) {
+      target.sticks = JSON.parse(JSON.stringify(codedPreset.sticks));
+      target.trackpad = codedPreset.trackpad
+        ? JSON.parse(JSON.stringify(codedPreset.trackpad))
+        : { ...DEFAULT_TRACKPAD_CONFIG };
+      target.lightbar = codedPreset.lightbar
+        ? JSON.parse(JSON.stringify(codedPreset.lightbar))
+        : { ...DEFAULT_LIGHTBAR_CONFIG };
+      target.buttons = JSON.parse(JSON.stringify(codedPreset.buttons));
+      isDirty.value = true;
+      return { source: 'coded', name: target.name };
+    }
+
+    // 2. Try pulling community layout from SteamInputDB (using stored or discovered Steam App ID)
+    let steamAppId = target.steamAppId;
+    if (!steamAppId && titleLower) {
+      try {
+        const matches = await searchGames(target.gameTitle || target.name);
+        const exact = matches.find((m) => m.name.trim().toLowerCase() === titleLower) || matches[0];
+        if (exact?.steamAppId) {
+          steamAppId = exact.steamAppId;
+          target.steamAppId = steamAppId;
+        }
+      } catch {
+        // Offline or discovery failed - fall through to blank reset
+      }
+    }
+
+    if (steamAppId) {
+      const steamLayout = await fetchBestCommunityProfile(steamAppId);
+      if (steamLayout && (steamLayout.buttons || steamLayout.sticks)) {
+        target.sticks = steamLayout.sticks
+          ? JSON.parse(JSON.stringify(steamLayout.sticks))
+          : {
+              left: { mode: 'none', deadzone: 100 },
+              right: { mode: 'none', deadzone: 100 },
+            };
+        target.trackpad = { ...DEFAULT_TRACKPAD_CONFIG };
+        target.lightbar = { ...DEFAULT_LIGHTBAR_CONFIG };
+        target.buttons = steamLayout.buttons ? JSON.parse(JSON.stringify(steamLayout.buttons)) : {};
+        isDirty.value = true;
+        return { source: 'steam', name: target.name };
+      }
+    }
+
+    // 3. Fallback: no programmed default or Steam layout found -> reset everything cleanly
+    target.sticks = {
+      left: { mode: 'none', deadzone: 100 },
+      right: { mode: 'none', deadzone: 100 },
+    };
+    target.trackpad = { ...DEFAULT_TRACKPAD_CONFIG };
+    target.lightbar = { ...DEFAULT_LIGHTBAR_CONFIG };
+    target.buttons = {};
+    isDirty.value = true;
+    return { source: 'blank', name: target.name };
   };
 
   const exportCurrentProfileJson = (): string => {
@@ -400,6 +397,9 @@ export function useProfiles() {
     setProfileInSlot,
     updateButtonBinding,
     updateStickConfig,
+    updateTrackpadConfig,
+    updateLightbarConfig,
+    resetProfileToDefault,
     markClean,
     exportCurrentProfileJson,
     importProfileJson,

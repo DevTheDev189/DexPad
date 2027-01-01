@@ -825,7 +825,7 @@ const handleDeleteSavedGame = (e: Event, slot: number) => {
                       {{
                         selectedGame.defaultProfile
                           ? 'Hand-tuned sticks, analog triggers, and action button rebindings ready to play.'
-                          : 'Standard 1:1 controller passthrough. Ready for full customization in DexPad.'
+                          : 'Real Controller Passthrough with selectable Xbox, PlayStation, or Switch button layouts.'
                       }}
                     </span>
                   </div>

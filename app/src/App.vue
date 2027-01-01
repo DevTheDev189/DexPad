@@ -109,6 +109,8 @@ const {
   updateStickConfig,
   updateTrackpadConfig,
   updateLightbarConfig,
+  updateOutputMode,
+  updateXInputLayout,
   resetProfileToDefault,
   markClean,
 } = useProfiles();
@@ -150,6 +152,7 @@ const {
   pairBluetoothDevice,
   disconnectBluetoothDevice,
   sendLightbarColor,
+  sendOutputMode,
 } = useSerial();
 
 // Active per-game PS5 lightbar color (falls back to theme accent when matchTheme is enabled)
@@ -160,6 +163,35 @@ const activeLightbarHex = computed(() => {
   }
   return lb.color || themeConfig.value.accentColor;
 });
+
+const activeOutputMode = computed(() => activeProfile.value.outputMode ?? 'keymap');
+const activeXInputLayout = computed(() => activeProfile.value.xinputLayout ?? 'xbox');
+
+const handleSetOutputMode = (mode: 'keymap' | 'xinput') => {
+  updateOutputMode(mode);
+  if (isConnected.value) {
+    sendOutputMode(mode, activeXInputLayout.value);
+  }
+  showToast(mode === 'xinput' ? 'Switched to Controller Passthrough' : 'Switched to Keymap (KBM)');
+};
+
+const handleSetXInputLayout = (layout: 'xbox' | 'playstation' | 'switch') => {
+  updateXInputLayout(layout);
+  if (isConnected.value) {
+    sendOutputMode('xinput', layout);
+  }
+  const label = layout === 'xbox' ? 'Xbox' : layout === 'playstation' ? 'PlayStation' : 'Switch';
+  showToast(`Controller Layout: ${label}`);
+};
+
+watch(
+  [activeOutputMode, activeXInputLayout, activeSlot, isConnected],
+  ([mode, layout, , connected]) => {
+    if (connected) {
+      sendOutputMode(mode, layout);
+    }
+  }
+);
 
 // Sync PS5 DualSense lightbar color whenever per-game color, slot, or dongle/controller updates
 watch(
@@ -396,8 +428,56 @@ const handleInspectorUpdateLightbar = (config: LightbarConfig) => {
             />
           </section>
 
-          <!-- Right Side: Spatial Slide between All Controls & Single Control Inspector -->
+          <!-- Right Side: Output Mode Bar + Spatial Slide between All Controls & Single Control Inspector -->
           <section class="right-pane">
+            <div class="output-mode-bar glass-panel-subtle">
+              <div class="mode-segmented">
+                <button
+                  class="mode-seg-btn"
+                  :class="{ 'is-active': activeOutputMode === 'keymap' }"
+                  @click="handleSetOutputMode('keymap')"
+                >
+                  Keymap (KBM)
+                </button>
+                <button
+                  class="mode-seg-btn"
+                  :class="{ 'is-active': activeOutputMode === 'xinput' }"
+                  @click="handleSetOutputMode('xinput')"
+                >
+                  Controller Passthrough
+                </button>
+              </div>
+              <div v-if="activeOutputMode === 'xinput'" class="layout-segmented">
+                <button
+                  class="layout-seg-btn"
+                  :class="{ 'is-active': activeXInputLayout === 'xbox' }"
+                  @click="handleSetXInputLayout('xbox')"
+                >
+                  <CosmicIcon name="xbox" size="12" />
+                  <span>Xbox</span>
+                </button>
+                <button
+                  class="layout-seg-btn"
+                  :class="{ 'is-active': activeXInputLayout === 'playstation' }"
+                  @click="handleSetXInputLayout('playstation')"
+                >
+                  <CosmicIcon name="playstation" size="12" />
+                  <span>PlayStation</span>
+                </button>
+                <button
+                  class="layout-seg-btn"
+                  :class="{ 'is-active': activeXInputLayout === 'switch' }"
+                  @click="handleSetXInputLayout('switch')"
+                >
+                  <CosmicIcon name="nintendo" size="12" />
+                  <span>Switch</span>
+                </button>
+              </div>
+            </div>
+            <div v-if="activeOutputMode === 'xinput'" class="passthrough-hint">
+              Input mapping is paused while Controller Passthrough is active. Your saved Keymap bindings are preserved when you switch back.
+            </div>
+            <div class="mapping-pane-wrap" :class="{ 'is-disabled': activeOutputMode === 'xinput' }">
             <Transition
               :name="rightPaneDir === 'forward' ? 'pane-forward' : 'pane-back'"
               mode="out-in"
@@ -456,6 +536,7 @@ const handleInspectorUpdateLightbar = (config: LightbarConfig) => {
                 @update-lightbar="handleInspectorUpdateLightbar"
               />
             </Transition>
+            </div>
           </section>
         </div>
 
@@ -782,6 +863,79 @@ const handleInspectorUpdateLightbar = (config: LightbarConfig) => {
 }
 .disconnect-btn:hover {
   background: rgba(239, 68, 68, 0.25);
+}
+
+.output-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  flex-shrink: 0;
+}
+
+.mode-segmented,
+.layout-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.18);
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.mode-seg-btn,
+.layout-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mode-seg-btn:hover,
+.layout-seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.mode-seg-btn.is-active,
+.layout-seg-btn.is-active {
+  background: var(--accent-custom, #7dd3fc);
+  color: #0b1120;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+
+.passthrough-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 2px 10px 8px;
+  flex-shrink: 0;
+}
+
+.mapping-pane-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  transition: opacity 0.22s ease, filter 0.22s ease;
+}
+
+.mapping-pane-wrap.is-disabled {
+  opacity: 0.42;
+  filter: grayscale(0.5);
+  pointer-events: none;
+  user-select: none;
 }
 
 /* Toast */

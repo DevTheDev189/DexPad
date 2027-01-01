@@ -152,9 +152,14 @@ export const DEFAULT_LIGHTBAR_CONFIG: LightbarConfig = {
   color: '#7dd3fc',
 };
 
+export type OutputMode = 'keymap' | 'xinput';
+export type XInputLayout = 'xbox' | 'playstation' | 'switch';
+
 export interface Profile {
   slot: number;
   name: string;
+  outputMode?: OutputMode;
+  xinputLayout?: XInputLayout;
   gameTitle?: string;
   steamAppId?: string;
   coverUrl?: string;

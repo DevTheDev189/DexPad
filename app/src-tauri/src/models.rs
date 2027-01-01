@@ -110,6 +110,10 @@ pub struct LightbarRgb {
 pub struct Profile {
     pub slot: u8,
     pub name: String,
+    #[serde(default)]
+    pub output_mode: Option<String>,
+    #[serde(default)]
+    pub xinput_layout: Option<String>,
     pub sticks: SticksConfig,
     #[serde(default)]
     pub trackpad: Option<TrackpadConfig>,
@@ -157,6 +161,10 @@ pub enum OutgoingCommand {
     WriteProfile {
         slot: u8,
         name: String,
+        #[serde(default)]
+        output_mode: Option<String>,
+        #[serde(default)]
+        xinput_layout: Option<String>,
         sticks: SticksConfig,
         #[serde(default)]
         trackpad: Option<TrackpadConfig>,

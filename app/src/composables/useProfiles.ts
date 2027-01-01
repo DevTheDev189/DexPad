@@ -1,5 +1,5 @@
 import { ref, computed, watch } from 'vue';
-import type { Profile, ControllerControlId, ButtonBinding, StickConfig, TrackpadConfig, LightbarConfig } from '../types/keymap';
+import type { Profile, ControllerControlId, ButtonBinding, StickConfig, TrackpadConfig, LightbarConfig, OutputMode, XInputLayout } from '../types/keymap';
 import { DEFAULT_TRACKPAD_CONFIG, DEFAULT_LIGHTBAR_CONFIG } from '../types/keymap';
 import { GAMES_DATABASE } from '../data/gamesDatabase';
 import { fetchBestCommunityProfile, searchGames } from '../services/gameDiscoveryService';
@@ -284,6 +284,16 @@ export function useProfiles() {
     isDirty.value = true;
   };
 
+  const updateOutputMode = (mode: OutputMode) => {
+    activeProfile.value.outputMode = mode;
+    isDirty.value = true;
+  };
+
+  const updateXInputLayout = (layout: XInputLayout) => {
+    activeProfile.value.xinputLayout = layout;
+    isDirty.value = true;
+  };
+
   const markClean = () => {
     isDirty.value = false;
   };
@@ -399,6 +409,8 @@ export function useProfiles() {
     updateStickConfig,
     updateTrackpadConfig,
     updateLightbarConfig,
+    updateOutputMode,
+    updateXInputLayout,
     resetProfileToDefault,
     markClean,
     exportCurrentProfileJson,

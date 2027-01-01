@@ -464,6 +464,8 @@ pub fn send_profile(
     manager_state: tauri::State<Arc<Mutex<SerialManager>>>,
     slot: u8,
     name: String,
+    output_mode: Option<String>,
+    xinput_layout: Option<String>,
     sticks: SticksConfig,
     trackpad: Option<TrackpadConfig>,
     lightbar: Option<LightbarRgb>,
@@ -475,6 +477,8 @@ pub fn send_profile(
     manager.send_command(OutgoingCommand::WriteProfile {
         slot,
         name,
+        output_mode,
+        xinput_layout,
         sticks,
         trackpad,
         lightbar,

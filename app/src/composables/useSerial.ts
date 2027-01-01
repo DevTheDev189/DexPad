@@ -204,6 +204,8 @@ export function useSerial() {
       const payload = {
         slot: profile.slot,
         name: profile.name,
+        output_mode: profile.outputMode ?? 'keymap',
+        xinput_layout: profile.xinputLayout ?? 'xbox',
         sticks: profile.sticks,
         trackpad: profile.trackpad,
         lightbar: lightbarRgb,
@@ -470,6 +472,21 @@ export function useSerial() {
     }
   };
 
+  const sendOutputMode = async (mode: 'keymap' | 'xinput', layout: 'xbox' | 'playstation' | 'switch') => {
+    if (!isTauri || !isConnected.value) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const command = JSON.stringify({
+        cmd: 'SET_OUTPUT_MODE',
+        mode,
+        layout,
+      });
+      await invoke('send_raw_command', { command });
+    } catch (e) {
+      console.warn('Failed to set output mode:', e);
+    }
+  };
+
   // Event Listeners setup
   const setupEventListeners = async () => {
     if (!isTauri) return;
@@ -620,5 +637,6 @@ export function useSerial() {
     pairBluetoothDevice,
     disconnectBluetoothDevice,
     sendLightbarColor,
+    sendOutputMode,
   };
 }
